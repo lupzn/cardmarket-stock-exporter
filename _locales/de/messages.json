@@ -582,7 +582,7 @@
     "message": "Das Tool ist kostenlos und bleibt es."
   },
   "support_sub": {
-    "message": "Keine Werbung, kein Tracking, kein Konto. Entwickelt von einer Person neben dem Job. Wenn es dir Arbeit erspart, hilft beides:"
+    "message": "Kein Tracking, kein Konto. Entwickelt von einer Person neben dem Job. Wenn es dir Arbeit erspart, hilft beides:"
   },
   "support_give": {
     "message": "5 € spenden"
@@ -598,5 +598,26 @@
   },
   "opt_fetch_trend_hint": {
     "message": "Ruft je Karte die Produktseite ab, rund 0,6 s pro Karte. Liefert Preis-Trend, 1/7/30-Tage-Schnitt und die Sammlernummer, die Magic und die meisten Spiele im Bestand nicht mitliefern. Werte bleiben 12 h gespeichert, ein zweiter Export ist sofort fertig."
+  },
+  "tease_btn": {
+    "message": "Pick List"
+  },
+  "tease_panel_1": {
+    "message": "Die Pick List holt deine bezahlten Cardmarket-Bestellungen und sortiert die Karten nach Set, Name oder Lagerort, zum Abhaken oder Ausdrucken."
+  },
+  "tease_panel_2": {
+    "message": "Sie steckt in Stock Exporter Pro, einer eigenen Erweiterung von mir. 14 Tage kostenlos, danach 4,99 € im Monat."
+  },
+  "tease_more": {
+    "message": "Mehr zu Stock Exporter Pro"
+  },
+  "tease_line": {
+    "message": "Viele Bestellungen zu packen? Stock Exporter Pro macht daraus eine Pick List, sortiert nach Set oder Lagerort."
+  },
+  "tease_line_link": {
+    "message": "Ansehen"
+  },
+  "tease_line_hide": {
+    "message": "30 Tage ausblenden"
   }
 }

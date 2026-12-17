@@ -66,6 +66,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   number. If Cardmarket shows no count to compare with, the
   log says that completeness could not be checked.
 
+### Added
+
+- **A pointer to Stock Exporter Pro**, a separate paid extension. The popup has a
+  "Pick List PRO" button. Clicking it opens two sentences about the pick list and a link to
+  lupzn.de/stock-exporter-pro. After an export, one line about Pro appears above the
+  support box; the × hides it for 30 days. The pointer sends nothing, loads nothing
+  until you click the link, and needs no new permission.
+
+### Changed
+
+- The support box no longer says "no ads", since the pointer to Pro is one.
+
 ---
 
 ## [2.4.4] - 2026-10-25

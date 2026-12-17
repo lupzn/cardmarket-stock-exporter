@@ -582,7 +582,7 @@
     "message": "This tool is free and stays free."
   },
   "support_sub": {
-    "message": "No ads, no tracking, no account. Built by one person alongside a day job. If it saves you work, either of these helps:"
+    "message": "No tracking, no account. Built by one person alongside a day job. If it saves you work, either of these helps:"
   },
   "support_give": {
     "message": "Donate €5"
@@ -598,5 +598,26 @@
   },
   "opt_fetch_trend_hint": {
     "message": "Loads each card's product page, roughly 0.6 s per card. Provides the price trend, the 1/7/30-day averages and the collector number, which Magic and most other games leave out of the stock listing. Values are kept for 12 h, so a second export finishes instantly."
+  },
+  "tease_btn": {
+    "message": "Pick List"
+  },
+  "tease_panel_1": {
+    "message": "The pick list pulls your paid Cardmarket orders and sorts the cards by set, name or storage location, ready to tick off or print."
+  },
+  "tease_panel_2": {
+    "message": "It is part of Stock Exporter Pro, a separate extension of mine. Free for 14 days, then €4.99 a month."
+  },
+  "tease_more": {
+    "message": "More about Stock Exporter Pro"
+  },
+  "tease_line": {
+    "message": "Lots of orders to pack? Stock Exporter Pro turns them into a pick list, sorted by set or storage location."
+  },
+  "tease_line_link": {
+    "message": "Take a look"
+  },
+  "tease_line_hide": {
+    "message": "Hide for 30 days"
   }
 }

@@ -70,6 +70,9 @@ Tested on collections with **19,000+ cards**. Works reliably.
 - **Bulk-Delete via CSV** — edit CSV, set `delete=Y` on entries to remove, re-upload. Dry-Run on by default. Use case: cleaning up years of stale "still want this" entries after you've bought them.
 - **Bulk-Edit via CSV** *(rewritten in v2.4.3)* — change language, condition, attributes, max price or quantity in the CSV and re-upload. Only the fields you changed are written; everything else on the want stays as it is, and each change is read back from Cardmarket before it counts as done.
 
+### 🧾 Pick List *(Stock Exporter Pro)*
+The pick list for paid orders (sorted by set, name, number, order or storage location, printable) is part of **Stock Exporter Pro**, a separate paid extension with a 14-day free trial. This extension stays free and open source; its popup has a small "Pick List PRO" button that links to [lupzn.de/stock-exporter-pro](https://lupzn.de/stock-exporter-pro). It sends nothing anywhere.
+
 ### 🔧 Quality of Life
 - 🌐 **German / English UI** *(v2.2)* — auto-detected from your browser language, plus a manual toggle (Auto / 🇩🇪 DE / 🇬🇧 EN) in the popup. Bulk-Update status messages follow the selected UI language *(v2.2.6)*.
 - 📌 **Pin to window** — detach popup so it stays open during long operations
@@ -334,7 +337,7 @@ Before v2.4.3 an edit rewrote the whole want from the CSV row and could reset qu
 | `tabs` | Find the Cardmarket tab when popup is pinned to a separate window |
 | `scripting` | Run the export, price-trend, update and want-list code in the Cardmarket tab |
 | `downloads` | Pass the generated CSV to Chrome, which opens a Save As dialog |
-| `storage` | Remember the UI language and cache price-trend values for 12 hours, locally in `chrome.storage.local` |
+| `storage` | Remember the UI language, cache price-trend values for 12 hours and remember until when the line about Pro is hidden, locally in `chrome.storage.local` |
 | `host_permissions: cardmarket.com` | Load your stock, want-list and product pages on `www.cardmarket.com` and submit the changes you confirm |
 
 No access to any other website, no access to browsing history, no access to tabs outside cardmarket.com.

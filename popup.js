@@ -23,8 +23,8 @@ function showSupportResult(cards, valueEur, minutes) {
     `Just exported: ${nf.format(cards)} cards worth €${nf.format(Math.round(valueEur))}.`
   );
   sub.textContent = tl(
-    `Das lief ${minutes} Minuten ohne dein Zutun. Das Tool ist kostenlos, werbefrei und wird von einer Person nebenbei gepflegt — beides hier hilft dabei:`,
-    `That ran for ${minutes} minutes without you. The tool is free, ad-free and maintained by one person on the side — either of these helps:`
+    `Das lief ${minutes} Minuten ohne dein Zutun. Das Tool ist kostenlos und wird von einer Person nebenbei gepflegt — beides hier hilft dabei:`,
+    `That ran for ${minutes} minutes without you. The tool is free and maintained by one person on the side — either of these helps:`
   );
 }
 const useSortByEl = document.getElementById('useSortBy');
@@ -509,6 +509,7 @@ async function runExport(maxPages, opts = {}) {
     log(t('log_total_value', [totalValue.toFixed(2).replace('.', ',')]), 'ok');
     if (totalStock > 0) {
       showSupportResult(totalStock, totalValue, Math.max(1, Math.round((Date.now() - exportStartedAt) / 60000)));
+      if (window.ProTeaser) window.ProTeaser.afterExport();
     }
 
     if (result.rows.length === 0) {
