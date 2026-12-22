@@ -71,7 +71,7 @@ Tested on collections with **19,000+ cards**. Works reliably.
 - **Bulk-Edit via CSV** *(rewritten in v2.4.3)* — change language, condition, attributes, max price or quantity in the CSV and re-upload. Only the fields you changed are written; everything else on the want stays as it is, and each change is read back from Cardmarket before it counts as done.
 
 ### 🧾 Pick List *(Stock Exporter Pro)*
-The pick list for paid orders (sorted by set, name, number, order or storage location, printable) is part of **Stock Exporter Pro**, a separate paid extension with a 14-day free trial. This extension stays free and open source; its popup has a small "Pick List PRO" button that links to [lupzn.de/stock-exporter-pro](https://lupzn.de/stock-exporter-pro). It sends nothing anywhere.
+The pick list for paid orders (sorted by set, name, number, order or description, printable) is part of **Stock Exporter Pro**, a separate paid extension with a 14-day free trial. This extension stays free and open source; its popup has a small "Pick List PRO" button that links to [lupzn.de/stock-exporter-pro](https://lupzn.de/stock-exporter-pro). It sends nothing anywhere.
 
 ### 🔧 Quality of Life
 - 🌐 **German / English UI** *(v2.2)* — auto-detected from your browser language, plus a manual toggle (Auto / 🇩🇪 DE / 🇬🇧 EN) in the popup. Bulk-Update status messages follow the selected UI language *(v2.2.6)*.
