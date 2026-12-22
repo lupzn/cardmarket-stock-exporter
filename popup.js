@@ -314,6 +314,13 @@ if (btnExportSets) btnExportSets.addEventListener('click', () => {
   runExport(0, { selectedSets });
 });
 
+const STOCK_MISS_MIN = 3;
+const STOCK_MISS_SHARE = 0.0005;
+function soldDuringExport(result) {
+  const c = result.completeness;
+  return c && c.missingTotal > 0 && c.missingTotal <= Math.max(STOCK_MISS_MIN, Math.round(c.expectedTotal * STOCK_MISS_SHARE)) ? c.missingTotal : 0;
+}
+
 function exportGaps(result) {
   const gaps = [];
   const list = (items) => items.slice(0, 15).join(', ') + (items.length > 15 ? ` … +${items.length - 15}` : '');
@@ -322,7 +329,14 @@ function exportGaps(result) {
   if (result.error) gaps.push(tl(`Der Export brach mit einem Fehler ab: ${result.error}`, `The export stopped with an error: ${result.error}`));
   if (result.aborted) gaps.push(tl('Der Export wurde abgebrochen, alles danach fehlt.', 'The export was aborted, everything after that point is missing.'));
   if (errors.length) gaps.push(tl(`${errors.length} Bereich(e) fehlgeschlagen: ${list(errors.map(e => e.label))}`, `${errors.length} scope(s) failed: ${list(errors.map(e => e.label))}`));
-  if (c && c.missingTotal > 0) {
+  const unresolved = result.recoveryStats?.unresolved || [];
+  if (unresolved.length) {
+    const scopes = list(unresolved.map(s => `${s.label} ${s.observed}/${s.expected}`));
+    gaps.push(tl(`${unresolved.length} Bereich(e) unvollständig: ${scopes}`, `${unresolved.length} scope(s) incomplete: ${scopes}`));
+  }
+  const cut = result.recoveryStats?.pageLimited || [];
+  if (cut.length) gaps.push(tl(`Seitenlimit erreicht, weitere Seiten fehlen: ${list(cut)}`, `Page limit reached, further pages are missing: ${list(cut)}`));
+  if (c && c.missingTotal > 0 && !soldDuringExport(result)) {
     const sets = list(c.shortfalls.map(s => `${s.name} ${s.observed}/${s.expected}`));
     gaps.push(tl(`${c.missingTotal} von ${c.expectedTotal} Karten fehlen: ${sets}`, `${c.missingTotal} of ${c.expectedTotal} cards are missing: ${sets}`));
   }
@@ -393,7 +407,7 @@ async function runExport(maxPages, opts = {}) {
 
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      args: [{ maxPages, delay, basePath, useSortBy, perExpansion, cardLangIds, selectedExpansionIds, splitParams: getSplitParams() }],
+      args: [{ maxPages, delay, basePath, useSortBy, perExpansion, cardLangIds, selectedExpansionIds, splitParams: getSplitParams(), en: tl(false, true) }],
       func: injectedScrapeAll,
     });
 
@@ -443,7 +457,14 @@ async function runExport(maxPages, opts = {}) {
     }
     if (result.completeness && !result.aborted) {
       const c = result.completeness;
-      if (c.missingTotal > 0) {
+      const soldCards = soldDuringExport(result);
+      if (soldCards) {
+        log(tl(
+          `ℹ ${soldCards} Karten fehlten beim Abgleich, vermutlich während des Exports verkauft.`,
+          `ℹ ${soldCards} cards were missing in the stock check, probably sold during the export.`
+        ));
+        c.shortfalls.slice(0, 15).forEach(s => log(`  ${s.name}: ${s.observed}/${s.expected} (${s.missing})`));
+      } else if (c.missingTotal > 0) {
         log(tl(
           `⚠ Bestands-Abgleich: ${c.observedTotal}/${c.expectedTotal} Karten exportiert — ${c.missingTotal} fehlen trotz Nachladen.`,
           `⚠ Stock check: exported ${c.observedTotal}/${c.expectedTotal} cards — ${c.missingTotal} still missing after recovery.`
@@ -852,7 +873,7 @@ async function injectedFetchTrends({ items, delay, conc, baseDone, grandTotal })
   return { guides, cfHits, failed, aborted: !!window.__cmExportStop };
 }
 
-async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpansion, cardLangIds, mode, selectedExpansionIds, splitParams }) {
+async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpansion, cardLangIds, mode, selectedExpansionIds, splitParams, en }) {
   function parseRow(el) {
     const row = {};
     let articleId = '';
@@ -1032,7 +1053,11 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
   const rows = [];
   const seen = new Set();
   const anonSeen = new Set();
-  const recoveryStats = { attempts: 0, recovered: 0, unresolved: [] };
+  const recoveryStats = { attempts: 0, recovered: 0, unresolved: [], pageLimited: [] };
+  const refuseBlockedPage = (html) => {
+    if (/cf-browser-verification|cf-chl-bypass|<title>\s*Just a moment|Checking your browser before/i.test(html)) throw new Error(en ? 'Cloudflare page instead of your stock' : 'Cloudflare-Seite statt Bestand');
+    if (/User_Login|name=["']userPassword["']/i.test(html) && /type=["']password["']/i.test(html)) throw new Error(en ? 'login page instead of your stock' : 'Anmeldeseite statt Bestand');
+  };
   const scopeErrors = [];
   let pagesScanned = 0;
   let debugSnippet = '';
@@ -1191,6 +1216,7 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
       }
 
       if (!rowEls.length) {
+        refuseBlockedPage(html);
         const broadScope = !filter.idLanguage && !filter.idRarity
           && !Object.keys(filter).some(k => /^is[A-Z]/.test(k) && filter[k] != null);
         if (page === 1 && broadScope) {
@@ -1305,7 +1331,10 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
   const scrapeScope = async (filter, label, expIdx, expTotal, expName) => {
     const primary = await scrapePages(filter, label, expIdx, expTotal, expName, null);
 
-    if (maxPages) return primary;
+    if (maxPages) {
+      if (primary.totalPagesSeen > maxPages) recoveryStats.pageLimited.push(label);
+      return primary;
+    }
 
     const expected = (primary.expectedListings === 0 && primary.passObserved > 0) ? null : primary.expectedListings;
     const missing = (expected != null) ? Math.max(0, expected - primary.passObserved) : 0;
@@ -1354,6 +1383,7 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
       console.warn(`[CM] ${label}: still missing ${remaining} listing(s) after price_desc recovery.`);
       recoveryStats.unresolved.push({
         label,
+        idExpansion: filter.idExpansion || null,
         expected,
         observed: combinedObserved,
         missing: remaining,
@@ -1451,10 +1481,18 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
 
   const scrapeWithCascade = async (baseFilter, label, expIdx, expTotal, expName, force = false) => {
     let baseAdded = 0;
+    const rowsBefore = rows.length;
+    const gapsBefore = recoveryStats.unresolved.length;
+    let baseExpected = null;
+    const settle = (added) => {
+      if (baseExpected != null && rows.length - rowsBefore >= baseExpected) recoveryStats.unresolved.length = gapsBefore;
+      return added;
+    };
     if (!force) {
       const r1 = await scrapeScope(baseFilter, label, expIdx, expTotal, expName);
       if (!r1.capSuspect) return r1.added;
       baseAdded = r1.added;
+      baseExpected = r1.expectedListings;
     }
 
     if (!baseFilter.idLanguage) {
@@ -1472,12 +1510,12 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
         }
         if (delay) await sleep(delay);
       }
-      return totalAdded;
+      return settle(totalAdded);
     }
 
     console.warn(`[CM] ${label} cap/gap-suspect bei gesetzter Sprache — teile nach Rarity/Varianten...`);
     writeProgress({ lastErr: `${label}: cap/gap suspect, split by rarity/variant` });
-    return baseAdded + await cascadeRarityAndVariants(baseFilter, label, expIdx, expTotal, expName);
+    return settle(baseAdded + await cascadeRarityAndVariants(baseFilter, label, expIdx, expTotal, expName));
   };
 
   const extractExpansionIds = async () => {
@@ -1645,6 +1683,10 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
           observedTotal += obs;
           if (obs < labelCount) stillShort.push({ name, expected: labelCount, observed: obs, missing: labelCount - obs });
         }
+        recoveryStats.unresolved = recoveryStats.unresolved.filter(s => {
+          const count = s.idExpansion ? expExpected[s.idExpansion]?.labelCount : null;
+          return count == null || (expObserved[s.idExpansion] || 0) < count;
+        });
         stillShort.sort((a, b) => b.missing - a.missing);
         completeness = {
           expectedTotal,
