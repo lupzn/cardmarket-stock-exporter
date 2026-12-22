@@ -74,7 +74,7 @@ Tested on collections with **19,000+ cards**. Works reliably.
 - 🌐 **German / English UI** *(v2.2)* — auto-detected from your browser language, plus a manual toggle (Auto / 🇩🇪 DE / 🇬🇧 EN) in the popup. Bulk-Update status messages follow the selected UI language *(v2.2.6)*.
 - 📌 **Pin to window** — detach popup so it stays open during long operations
 - 🌍 Auto-detect card language + game from current tab
-- **Metadata in the filename** *(v2.1)* — exports are named `cardmarket-stock-{date}-{locale}-{game}-v{version}.csv`. Bulk-Update reads it back for tab-mismatch and stale-export warnings. It used to be a comment line inside the file, but Excel mangled it on re-save. If reading the pages of a set or search failed for good, the run was aborted, a page limit cut pages off or more cards or offers are missing than the tolerance allows, the name ends in `-TEILEXPORT.csv` and a red notice says what is missing. Only a set-by-set export without a card language filter reads an incomplete set a second time; if the set is complete then, the failed request no longer counts.
+- **Metadata in the filename** *(v2.1)* — exports are named `cardmarket-stock-{date}-{locale}-{game}-v{version}.csv`. Bulk-Update reads it back for tab-mismatch and stale-export warnings. It used to be a comment line inside the file, but Excel mangled it on re-save. If reading the pages of a set or search failed for good, the run was aborted, a page limit cut pages off or more cards or offers are missing than the tolerance allows, the name ends in `-TEILEXPORT.csv` and a red notice says what is missing. Only a set-by-set export without a card language filter reads an incomplete set a second time; if the set is complete then, the failed request no longer counts. A set whose card count was already reached also counts as settled.
 
 ## 📋 CSV Columns (Stock Export)
 
@@ -406,6 +406,8 @@ If you exceed Cardmarket's rate limits, the tool auto-pauses 10 seconds and resu
 **idArticle Auto-Rebind covers most drift scenarios but not all.** If several of your listings of one product share language, condition and all attributes, or if price or comment have changed since the export, the entry stays "not found". Workaround: re-export to refresh IDs.
 
 **Cascading Filter coverage.** v2.3.0 cascades all 17 card languages Cardmarket currently lists (1 English, 2 French, 3 German, 4 Spanish, 5 Italian, 6 Simplified Chinese, 7 Japanese, 8 Portuguese, 9 Russian, 10 Korean, 11 Traditional Chinese, 12 Dutch, 13 Polish, 14 Czech, 15 Hungarian, 16 Indonesian, 17 Thai), then subdivides further by rarity and by the variant filters of the game you are exporting. Cardmarket may add language IDs in the future; if you hit one, file an issue with the language ID from your stock URL.
+
+**A filtered export can be short without `TEILEXPORT`.** If Cardmarket's rarity list or set list itself fails for good during a filtered export (a card language filter, or picked sets with two or more languages), the file can be shorter than your stock without the word `TEILEXPORT` in its name. The default export is protected by the card count.
 
 **Want lists on other games.** Since v2.4.3 the want-list export, edit and delete work from Cardmarket's own forms and check every result, but the live verification was done on one game. The attribute columns are read from the page, not from a fixed list, so other games should behave the same. If an attribute column is missing from your export, the log says so; please open an issue and name the game.
 

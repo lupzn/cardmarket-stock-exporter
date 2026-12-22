@@ -59,7 +59,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   with a red notice that says what is missing at the end, also with a card language
   filter or without the set loop. A failed request only stops counting as a gap if the
   export went set by set without a language filter and the set is complete after the
-  second read. The count is compared once for the whole export. Up to 3 missing cards
+  second read. A set whose card count was already reached also counts as settled.
+  The count is compared once for the whole export. Up to 3 missing cards
   (offers with a language filter or without the set loop), or 0.05 % of a large stock,
   count as sold during the export: the file keeps its normal name and the log names the
   number. If Cardmarket shows no count to compare with, the
