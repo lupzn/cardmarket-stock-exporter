@@ -74,7 +74,7 @@ Tested on collections with **19,000+ cards**. Works reliably.
 - 🌐 **German / English UI** *(v2.2)* — auto-detected from your browser language, plus a manual toggle (Auto / 🇩🇪 DE / 🇬🇧 EN) in the popup. Bulk-Update status messages follow the selected UI language *(v2.2.6)*.
 - 📌 **Pin to window** — detach popup so it stays open during long operations
 - 🌍 Auto-detect card language + game from current tab
-- **Metadata in the filename** *(v2.1)* — exports are named `cardmarket-stock-{date}-{locale}-{game}-v{version}.csv`. Bulk-Update reads it back for tab-mismatch and stale-export warnings. It used to be a comment line inside the file, but Excel mangled it on re-save. If a request failed for good, the run was aborted, a page limit cut pages off or more cards or offers are missing than the tolerance allows, the name ends in `-TEILEXPORT.csv` and a red notice says what is missing. Only a set-by-set export without a card language filter reads an incomplete set a second time; if the set is complete then, the failed request no longer counts.
+- **Metadata in the filename** *(v2.1)* — exports are named `cardmarket-stock-{date}-{locale}-{game}-v{version}.csv`. Bulk-Update reads it back for tab-mismatch and stale-export warnings. It used to be a comment line inside the file, but Excel mangled it on re-save. If reading the pages of a set or search failed for good, the run was aborted, a page limit cut pages off or more cards or offers are missing than the tolerance allows, the name ends in `-TEILEXPORT.csv` and a red notice says what is missing. Only a set-by-set export without a card language filter reads an incomplete set a second time; if the set is complete then, the failed request no longer counts.
 
 ## 📋 CSV Columns (Stock Export)
 
