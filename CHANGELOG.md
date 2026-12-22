@@ -73,6 +73,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   the delay you had set applied only to the real run.
 - **Want-list edits and deletes** are sent only if the address in Cardmarket's form is a path on
   the same site. Otherwise the entry counts as failed and nothing is sent.
+- The line after an export says "1 minute" instead of "1 minutes".
 
 ### Added
 

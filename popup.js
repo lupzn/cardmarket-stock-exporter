@@ -23,8 +23,8 @@ function showSupportResult(cards, valueEur, minutes) {
     `Just exported: ${nf.format(cards)} cards worth €${nf.format(Math.round(valueEur))}.`
   );
   sub.textContent = tl(
-    `Das lief ${minutes} Minuten ohne dein Zutun. Das Tool ist kostenlos und wird von einer Person nebenbei gepflegt — beides hier hilft dabei:`,
-    `That ran for ${minutes} minutes without you. The tool is free and maintained by one person on the side — either of these helps:`
+    `Das lief ${minutes} ${minutes === 1 ? 'Minute' : 'Minuten'} ohne dein Zutun. Das Tool ist kostenlos und wird von einer Person nebenbei gepflegt — beides hier hilft dabei:`,
+    `That ran for ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} without you. The tool is free and maintained by one person on the side — either of these helps:`
   );
 }
 const useSortByEl = document.getElementById('useSortBy');
