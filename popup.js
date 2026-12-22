@@ -1993,6 +1993,13 @@ function attributeDiffs(u, live) {
   if (u.reverseHolo != null && liveReverse != null && u.reverseHolo !== liveReverse) add('Reverse Holo', 'reverse holo', u.reverseHolo ? 'Y' : 'N', liveReverse ? 'Y' : 'N');
   return diffs;
 }
+const MAX_CSV_MB = 50;
+function csvTooLarge(file, say) {
+  if (!(file.size > MAX_CSV_MB * 1048576)) return false;
+  const mb = Math.ceil(file.size / 1048576);
+  say(tl(`Die Datei ist zu groß (${mb} MB). Gelesen werden höchstens ${MAX_CSV_MB} MB. Hast du die richtige CSV gewählt?`, `The file is too large (${mb} MB). It can have at most ${MAX_CSV_MB} MB. Did you select the right CSV?`), 'err');
+  return true;
+}
 function skippedRowsBox(title, lines) {
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const more = lines.length > 50 ? `<div>… +${lines.length - 50}</div>` : '';
@@ -2023,6 +2030,7 @@ btnAnalyze.addEventListener('click', async () => {
   const file = fileCsv.files[0];
   if (!file) { ulog(tl('Keine CSV ausgewählt', 'No CSV selected'), 'err'); return; }
 
+  if (csvTooLarge(file, ulog)) return;
   const text = await file.text();
   const { headers, rows, meta: bodyMeta } = parseCsv(text);
   const fnameMeta = parseFilenameMeta(file.name);
@@ -4294,6 +4302,7 @@ btnWantsAnalyze.addEventListener('click', async () => {
 
   const file = fileWantsCsv.files[0];
   if (!file) { wlog(tl('Keine CSV ausgewählt', 'No CSV selected'), 'err'); return; }
+  if (csvTooLarge(file, wlog)) return;
 
   let text;
   try {

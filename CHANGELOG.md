@@ -83,6 +83,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 ### Changed
 
 - The support box no longer says "no ads", since the pointer to Pro is one.
+- CSV files above 50 MB are refused before they are read, for Bulk Update and want lists.
+  An export of 20,000 listings is less than a fifth of that.
 
 ---
 
