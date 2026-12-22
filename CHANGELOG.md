@@ -71,6 +71,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 - The article number of a re-matched row is escaped in the preview, like every other value there.
 - **The dry run** pauses between rows like the real run, with and without Fast Mode. Before,
   the delay you had set applied only to the real run.
+- **Want-list edits and deletes** are sent only if the address in Cardmarket's form is a path on
+  the same site. Otherwise the entry counts as failed and nothing is sent.
 
 ### Added
 

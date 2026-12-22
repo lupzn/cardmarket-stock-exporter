@@ -3256,52 +3256,6 @@ async function runBulkUpdate(args) {
     return '';
   }
 
-  async function fastUpdate(targetId, newPrice, newComments, applyComments) {
-    const url = `/${lang}/${game}/Modal/Article_EditArticleModal?showUserOffersRow=1&idArticle=${targetId}`;
-    const res = await fetch(url, { credentials: 'include' });
-    if (!res.ok) throw new Error(`fast: modal HTTP ${res.status}`);
-    const html = await res.text();
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    let form = doc.querySelector('form[id^="Edit"]');
-    if (!form) {
-      const anyPriceInput = doc.querySelector('input[name="price"]');
-      if (anyPriceInput) form = anyPriceInput.closest('form');
-    }
-    if (!form) throw new Error('fast: no edit form');
-    const action = form.getAttribute('action') || '';
-    if (!action) throw new Error('fast: form has no action');
-    const fd = new FormData();
-    for (const inp of form.querySelectorAll('input, textarea, select')) {
-      const name = inp.getAttribute('name');
-      if (!name) continue;
-      if (inp.type === 'checkbox' || inp.type === 'radio') {
-        if (inp.checked) fd.append(name, inp.value || 'on');
-        continue;
-      }
-      if (name === 'price' || name === 'comments' || name === 'comment') continue;
-      fd.append(name, inp.value || '');
-    }
-    fd.set('price', newPrice.toFixed(2));
-    if (applyComments) {
-      const commentsField = form.querySelector('textarea[name="comments"], textarea[name="comment"], input[name="comments"]');
-      if (commentsField) {
-        const fieldName = commentsField.getAttribute('name');
-        fd.set(fieldName, newComments || '');
-      }
-    }
-    const actionUrl = action.startsWith('http') ? action : (action.startsWith('/') ? action : `/${lang}/${game}/${action}`);
-    const postRes = await fetch(actionUrl, {
-      method: 'POST',
-      credentials: 'include',
-      body: fd,
-      headers: {
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-    });
-    if (!postRes.ok) throw new Error(`fast: POST HTTP ${postRes.status}`);
-    return true;
-  }
-
   const modalContainer = document.getElementById('modal');
   if (!modalContainer && !fastMode) {
     return { dryRun, notStarted: true, ok: 0, err: 1, errors: [{ articleId: 'INIT', msg: '#modal element not found on page. Open a Cardmarket page (e.g. Stock/Offers) first.' }], aborted: false };
@@ -4620,6 +4574,11 @@ async function runWantsBulkDelete(args) {
       if (isChallenge(res, html)) throw blockedError(res);
       if (!res.ok) throw new Error(`${L('Speichern', 'Save')} HTTP ${res.status}`);
     };
+    const targetOf = (form) => {
+      const action = form.getAttribute('action') || '';
+      if (!/^\/[^/\\\s]/.test(action)) throw new Error(L('unerwartete Adresse im Formular, nichts gesendet', 'unexpected address in the form, nothing sent'));
+      return action;
+    };
     const NOT_FOUND = L('nicht gefunden (ausgeloggt, oder der Tab zeigt ein anderes Spiel als die CSV)', 'not found (logged out, or the tab shows a different game than the CSV)');
     const GONE = L('Eintrag existiert nicht mehr', 'entry no longer exists');
     const findEditForm = (doc, e) => {
@@ -4652,7 +4611,7 @@ async function runWantsBulkDelete(args) {
       const tokenField = form && form.querySelector('input[name="__cmtkn"]');
       const token = tokenField ? (tokenField.getAttribute('value') || '') : '';
       if (!token) throw new Error(`${L('Wunschliste', 'want list')} ${NOT_FOUND}`);
-      listTokens[idWantsList] = { token, action: form.getAttribute('action') };
+      listTokens[idWantsList] = { token, action: targetOf(form) };
       return listTokens[idWantsList];
     };
     const optionId = (select, raw, table) => {
@@ -4743,9 +4702,10 @@ async function runWantsBulkDelete(args) {
         const { p, expect } = applyChanges(form, e);
         if (!Object.keys(expect).length) throw new Error(L('keine Änderung erkannt', 'no change detected'));
         if (!dryRun) {
+          const action = targetOf(form);
           if (delay) await sleep(delay);
           sent++;
-          await post(form.getAttribute('action'), p);
+          await post(action, p);
           if (delay) await sleep(delay);
           const bad = mismatch(expect, readBack(await loadEditForm(e)));
           if (bad.length) throw new Error(`${L('nicht übernommen', 'not applied')}: ${bad.join(', ')}`);
