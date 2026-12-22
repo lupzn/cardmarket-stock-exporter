@@ -150,7 +150,7 @@
     "message": "Keep popup open during export — or click <b>Pin</b>"
   },
   "update_hint": {
-    "message": "Edit CSV + upload → preview shows diff → update.<br><b>Bulk-editable:</b> <code>Price_EUR</code> (always), <code>Comments</code> (when toggle \"Update comments\" is on).<br><b>DO NOT edit:</b> <code>_OriginalPrice_EUR</code> + <code>_OriginalComments</code> (read-only ref columns for skip-fetch).<br>Other columns are ignored."
+    "message": "Edit CSV + upload → preview shows diff → update.<br><b>Bulk-editable:</b> <code>Price_EUR</code> (always), <code>Comments</code> (when toggle \"Update comments\" is on).<br><b>DO NOT edit:</b> <code>_OriginalPrice_EUR</code> + <code>_OriginalComments</code> (read-only ref columns for skip-fetch).<br>Other columns are not written. If condition, language or reverse holo no longer match Cardmarket, the row is skipped."
   },
   "label_csv_select": {
     "message": "Select CSV file"
