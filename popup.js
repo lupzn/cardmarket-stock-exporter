@@ -1841,6 +1841,7 @@ function fmtPrice(n) {
 }
 
 btnAnalyze.addEventListener('click', async () => {
+ let fetchTimer = null;
  try {
   updateLogEl.innerHTML = '';
   updatePreviewEl.innerHTML = '';
@@ -2107,6 +2108,24 @@ btnAnalyze.addEventListener('click', async () => {
   if (fetchCount > 500 && !isSlowMode) {
     ulog(tl(`⚠ ${fetchCount} Items ohne Slow Mode — Cloudflare könnte aggressiv blocken. Bei vielen "not-found" → Slow Mode aktivieren + retry.`, `⚠ ${fetchCount} items without Slow Mode — Cloudflare may block aggressively. If many "not-found" → enable Slow Mode + retry.`), 'err');
   }
+  btnAnalyze.disabled = true;
+  updateProgressEl.style.display = 'block';
+  updateProgFillEl.style.width = '0%';
+  updateProgTextEl.textContent = tl(`Vorschau: 0/${fetchCount}`, `Preview: 0/${fetchCount}`);
+  fetchTimer = setInterval(async () => {
+    try {
+      const [{ result: p }] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        world: 'MAIN',
+        func: () => window.__cmUpdateProgress || null,
+      });
+      if (!p || !fetchTimer) return;
+      const phase = p.phase === 'rebind' ? tl('Vorschau, neu zuordnen', 'Preview, re-matching') : tl('Vorschau', 'Preview');
+      const waiting = p.cloudflareBlocked || p.rateLimited ? tl(' | Cardmarket bremst, das Tool wartet und versucht es erneut', ' | Cardmarket is throttling, the tool waits and retries') : '';
+      updateProgFillEl.style.width = (p.total ? Math.round((p.done / p.total) * 100) : 0) + '%';
+      updateProgTextEl.textContent = `${phase}: ${p.done}/${p.total}${waiting}`;
+    } catch {}
+  }, 600);
   let [{ result: fetchResult }] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     world: 'MAIN',
@@ -2125,6 +2144,10 @@ btnAnalyze.addEventListener('click', async () => {
       const lang = pathParts[0] || 'de';
       const game = pathParts[1] || 'Pokemon';
       const out = {};
+      for (const it of items) out[it.articleId] = { price: null, comments: null, flags: null, editAmount: '' };
+      const answered404 = new Set();
+      window.__cmUpdateProgress = { phase: 'fetch', done: 0, total: items.length };
+      window.__cmModalNullSamples = [];
 
       const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       const isCloudflareChallenge = (html) => {
@@ -2145,7 +2168,7 @@ btnAnalyze.addEventListener('click', async () => {
               await sleep(backoff);
               continue;
             }
-            if (res.status === 404) return null;
+            if (res.status === 404) { answered404.add(id); return null; }
             if (isCloudflareError(res.status)) {
               attempt++;
               const backoff = 30000 + (15000 * attempt);
@@ -2241,7 +2264,7 @@ btnAnalyze.addEventListener('click', async () => {
             return null;
           }
         }
-        return null;
+        throw new Error('blocked');
       }
       const fetchPrice = async (id) => {
         const s = await fetchArticleState(id);
@@ -2338,6 +2361,7 @@ btnAnalyze.addEventListener('click', async () => {
       const interBatchDelayMs = slowMode ? 2000 : 200;
       let consecutiveFails = 0;
       let cfAbort = false;
+      let blockedCount = 0;
 
       for (let i = 0; i < items.length; i += batch) {
         if (cfAbort) break;
@@ -2354,35 +2378,36 @@ btnAnalyze.addEventListener('click', async () => {
           out[r.articleId] = r.state
             ? { price: r.state.price, comments: r.state.comments ?? null, flags: r.state.flags || null, editAmount: r.state.editAmount ?? null, condition: r.state.condition, language: r.state.language }
             : { price: null, comments: null, flags: null, editAmount: '' };
-          if (!r.state) consecutiveFails++;
-          else consecutiveFails = 0;
+          if (r.fatal === 'blocked') blockedCount++;
+          if (r.state) consecutiveFails = 0;
+          else if (!answered404.has(r.articleId)) consecutiveFails++;
           if (r.fatal === 'Session expired') {
             window.__cmUpdateProgress = Object.assign({}, window.__cmUpdateProgress || {}, { sessionExpired: true, lastErr: 'Session abgelaufen — abort' });
             cfAbort = true;
             break;
           }
         }
-        if (consecutiveFails >= 20 && !cfAbort) {
+        if ((consecutiveFails >= 20 || blockedCount === items.length) && !cfAbort) {
           window.__cmUpdateProgress = Object.assign({}, window.__cmUpdateProgress || {}, { cfCascadeAbort: true, lastErr: `${consecutiveFails} consecutive fails — CF-blocked, abort` });
           cfAbort = true;
         }
-        window.__cmUpdateProgress = Object.assign({}, window.__cmUpdateProgress || {}, { phase: 'fetch', done: i + chunk.length, total: items.length });
+        window.__cmUpdateProgress = Object.assign({}, window.__cmUpdateProgress || {}, { phase: 'fetch', done: i + chunk.length, total: items.length, cloudflareBlocked: false, rateLimited: false });
         if (cfAbort) break;
         if (i + batch < items.length) await sleep(interBatchDelayMs);
       }
       window.__cmUpdateProgress = Object.assign({}, window.__cmUpdateProgress || {}, { fetchAborted: cfAbort });
 
-      const notFound = items.filter(it => out[it.articleId].price == null && canRebind(it));
+      const notFound = cfAbort ? [] : items.filter(it => out[it.articleId].price == null && canRebind(it));
       for (let i = 0; i < notFound.length; i++) {
         const it = notFound[i];
         const newId = await rebind(it);
         if (newId && newId !== it.articleId) {
-          const state = await fetchArticleState(newId);
+          const state = await fetchArticleState(newId).catch(() => null);
           if (state && sameCard(it, state)) {
             out[it.articleId] = { price: state.price, comments: state.comments, flags: state.flags || null, editAmount: state.editAmount || '', condition: state.condition, language: state.language, rebindTo: newId };
           }
         }
-        window.__cmUpdateProgress = { phase: 'rebind', done: i + 1, total: notFound.length };
+        window.__cmUpdateProgress = Object.assign({}, window.__cmUpdateProgress || {}, { phase: 'rebind', done: i + 1, total: notFound.length });
       }
       const targets = notFound.map(it => out[it.articleId].rebindTo).filter(Boolean);
       for (const it of notFound) {
@@ -2655,6 +2680,13 @@ btnAnalyze.addEventListener('click', async () => {
   ulog(tl('❌ Analyse fehlgeschlagen: ', '❌ Analysis failed: ') + (topErr?.message || String(topErr)), 'err');
   ulog('Stack-Snippet: ' + ((topErr?.stack || '').slice(0, 300)), 'err');
   ulog(tl('Bitte F12 Console-Tab prüfen für Details. Cardmarket-Tab refreshen + retry.', 'Check the F12 Console tab for details. Refresh the Cardmarket tab + retry.'), 'err');
+ } finally {
+  if (fetchTimer) {
+    clearInterval(fetchTimer);
+    fetchTimer = null;
+    updateProgressEl.style.display = 'none';
+    btnAnalyze.disabled = false;
+  }
  }
 });
 
