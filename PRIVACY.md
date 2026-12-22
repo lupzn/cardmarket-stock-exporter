@@ -31,7 +31,7 @@ The extension changes nothing on Cardmarket unless you select a CSV file, switch
 
 It does not create listings, want lists or want-list entries.
 
-By default, price and comment changes go through Cardmarket's own edit dialog. The extension opens the dialog in your tab, enters the price (and the comment, if ticked) and submits it, so the other fields go back the way Cardmarket filled them in. With the optional Fast Mode it sends the edit request directly, without opening the dialog. That request contains the new price together with the listing's other fields. Language, condition and reverse-holo flag come from your CSV row. Quantity, the remaining flags and, unless you ticked the comment option, the comment are the values read from Cardmarket for the preview. Fast Mode therefore sends language, condition and reverse-holo flag as they stand in your CSV, even if the listing on Cardmarket has changed since the export.
+By default, price and comment changes go through Cardmarket's own edit dialog. The extension opens the dialog in your tab, enters the price (and the comment, if ticked) and submits it, so the other fields go back the way Cardmarket filled them in. With the optional Fast Mode it sends the edit request directly, without opening the dialog. That request contains the new price together with the listing's other fields. All of them, and the comment unless you ticked the comment option, are the values read from Cardmarket's own form. If your CSV names a different language, condition or reverse-holo flag, the row is skipped.
 
 ### Login and account data
 
