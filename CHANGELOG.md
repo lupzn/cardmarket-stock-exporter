@@ -47,6 +47,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 - **A second run in the same tab** is refused, and the "Abort" button then stops the run
   that is already going on, also after the popup had been closed. When that run ends, its
   result is shown.
+- **A run that never starts**, for example because the Cardmarket page has no edit dialog,
+  says so. A dry run is no longer called an update in that case.
 - **Loading the preview** shows its progress and names a logout or a Cloudflare block
   instead of ending with a script error.
 - **Set selection**: the button count follows every tick, the result names the rows
@@ -55,9 +57,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 - **Incomplete exports** (a request that failed for good, a page limit that cuts off
   pages, an aborted run, or too many missing cards) are saved as `…-TEILEXPORT.csv`,
   with a red notice that says what is missing at the end, also with a card language
-  filter. The count is compared once for the whole export. Up to 3 missing cards, or
-  0.05 % of a large stock, count as sold during the export: the file keeps its normal
-  name and the log names the number. If Cardmarket shows no count to compare with, the
+  filter or without the set loop. A failed request only stops counting as a gap if the
+  export went set by set without a language filter and the set is complete after the
+  second read. The count is compared once for the whole export. Up to 3 missing cards
+  (offers with a language filter or without the set loop), or 0.05 % of a large stock,
+  count as sold during the export: the file keeps its normal name and the log names the
+  number. If Cardmarket shows no count to compare with, the
   log says that completeness could not be checked.
 
 ---
