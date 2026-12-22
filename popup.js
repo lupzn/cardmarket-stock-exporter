@@ -2920,9 +2920,25 @@ btnUpdate.addEventListener('click', async () => {
 
   if (!isDry) {
     const setCount = selectedSets ? selectedSets.size : tl('alle', 'all');
-    const reboundCount = filteredUpdates.filter(u => u.rebindTo).length;
-    const reboundLine = reboundCount > 0 ? tl(`${reboundCount} davon neu zugeordnet (andere Artikelnummer als in der CSV, siehe Vorschau).\n\n`, `${reboundCount} of them re-matched (article number differs from the CSV, see preview).\n\n`) : '';
-    const confirm1 = window.confirm(tl(
+    const rebound = (list) => {
+      const n = list.filter(u => u.rebindTo).length;
+      return n > 0 ? [tl(`${n} davon neu zugeordnet (andere Artikelnummer als in der CSV, siehe Vorschau).`, `${n} of them re-matched (article number differs from the CSV, see preview).`)] : [];
+    };
+    const reboundLine = rebound(filteredUpdates).map(l => l + '\n\n').join('');
+    const deletes = filteredUpdates.filter(u => u.wantsDelete).length;
+    const priceMoves = (u) => Math.abs(u.newPrice - u.oldPrice) >= 0.005;
+    const newPrices = filteredUpdates.filter(u => !u.wantsDelete && priceMoves(u));
+    const onlyComments = filteredUpdates.filter(u => !u.wantsDelete && !priceMoves(u));
+    const count = (n, de1, de, en1, en) => (n === 1 ? tl(`1 Angebot ${de1}`, `1 offer ${en1}`) : tl(`${n} Angebote ${de}`, `${n} offers ${en}`));
+    const confirm1 = window.confirm(deletes > 0 ? [
+      tl(`⚠ ACHTUNG: Das passiert LIVE auf Cardmarket (${setCount} Sets gefiltert).`, `⚠ WARNING: This happens LIVE on Cardmarket (${setCount} sets filtered).`), '',
+      ...(newPrices.length ? [count(newPrices.length, 'bekommt einen neuen Preis.', 'bekommen einen neuen Preis.', 'gets a new price.', 'get a new price.'), ...rebound(newPrices)] : []),
+      ...(onlyComments.length ? [count(onlyComments.length, 'bekommt nur einen neuen Kommentar.', 'bekommen nur einen neuen Kommentar.', 'only gets a new comment.', 'only get a new comment.'), ...rebound(onlyComments)] : []),
+      ...(filteredUpdates.length > deletes ? [''] : []),
+      '🗑 ' + count(deletes, 'wird GELÖSCHT.', 'werden GELÖSCHT.', 'will be DELETED.', 'will be DELETED.'),
+      tl('Gelöschte Angebote kommen nicht zurück, du müsstest sie neu einstellen.', 'Deleted offers do not come back, you would have to list them again.'), '',
+      tl('Fortfahren?', 'Continue?'),
+    ].join('\n') : tl(
       `⚠ ACHTUNG: ${filteredUpdates.length} Preise werden LIVE geändert auf Cardmarket (${setCount} Sets gefiltert).\n\n${reboundLine}NICHT rückgängig machbar ohne erneutes Update.\n\nFortfahren?`,
       `⚠ WARNING: ${filteredUpdates.length} prices will be changed LIVE on Cardmarket (${setCount} sets filtered).\n\n${reboundLine}This CANNOT be undone without another update.\n\nContinue?`));
     if (!confirm1) return;

@@ -65,6 +65,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   count as sold during the export: the file keeps its normal name and the log names the
   number. If Cardmarket shows no count to compare with, the
   log says that completeness could not be checked.
+- **The last question before a Bulk Update** names deletions in a sentence of their own:
+  how many listings get a new price, how many only a new comment, how many are deleted.
+  Before, it counted deletions as price changes. Without deletions it reads as before.
 
 ### Added
 
