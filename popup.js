@@ -2762,7 +2762,7 @@ btnUpdate.addEventListener('click', async () => {
         updateProgFillEl.style.width = pct + '%';
         const stepInfo = p.step ? ` | step: ${p.step}` : '';
         const idInfo = p.currentArticleId ? ` | id: ${p.currentArticleId}` : '';
-        updateProgTextEl.textContent = `${p.phase}: ${p.done}/${p.total} (${pct}%) | OK: ${p.ok || 0} | Err: ${p.err || 0}${idInfo}${stepInfo}`;
+        updateProgTextEl.textContent = `${p.phase}: ${p.done}/${p.total} (${pct}%) | OK: ${p.ok || 0} | Err: ${p.err || 0}${p.sent ? tl(` | ungeprüft: ${p.sent}`, ` | not verified: ${p.sent}`) : ''}${idInfo}${stepInfo}`;
       }
     } catch {}
   }, 600);
@@ -2799,7 +2799,24 @@ btnUpdate.addEventListener('click', async () => {
     }
 
     updateProgFillEl.style.width = '100%';
-    ulog(tl(`${isDry ? 'DRY-RUN' : 'UPDATE'} fertig: ${result.ok || 0} OK, ${result.err || 0} Fehler`, `${isDry ? 'DRY-RUN' : 'UPDATE'} done: ${result.ok || 0} OK, ${result.err || 0} errors`), 'ok');
+    const notProcessed = result.notProcessed || 0;
+    if (result.stopReason === 'loggedOut') {
+      ulog(tl(`🔐 Du bist bei Cardmarket abgemeldet. Der Lauf wurde angehalten, ${notProcessed} Zeilen wurden nicht bearbeitet. Neu anmelden und die CSV noch einmal analysieren.`,
+              `🔐 You are logged out of Cardmarket. The run was stopped, ${notProcessed} rows were not processed. Log in again and analyze the CSV once more.`), 'err');
+    } else if (result.stopReason === 'failures') {
+      ulog(tl(`🛑 5 Fehler in Folge. Der Lauf wurde angehalten, ${notProcessed} Zeilen wurden nicht bearbeitet.`,
+              `🛑 5 failures in a row. The run was stopped, ${notProcessed} rows were not processed.`), 'err');
+    } else if (result.aborted && notProcessed > 0) {
+      ulog(tl(`Abgebrochen: ${notProcessed} Zeilen wurden nicht bearbeitet.`, `Aborted: ${notProcessed} rows were not processed.`), 'err');
+    }
+    const sent = result.sent || 0;
+    ulog(tl(`${isDry ? 'DRY-RUN' : 'UPDATE'} fertig: ${result.ok || 0} OK, ${result.err || 0} Fehler${sent ? `, ${sent} gesendet, ungeprüft` : ''}`,
+            `${isDry ? 'DRY-RUN' : 'UPDATE'} done: ${result.ok || 0} OK, ${result.err || 0} errors${sent ? `, ${sent} sent, not verified` : ''}`), result.err || result.stopReason ? 'err' : 'ok');
+    if (sent && !verify) {
+      ulog(tl('ℹ Ungeprüft heißt: abgeschickt, aber nicht nachgelesen. Mit "Verify nach Update" liest das Tool jede Zeile nach.',
+              'ℹ Not verified means: submitted, but not read back. With "Verify after update" the tool reads every row back.'));
+    }
+    (result.notes || []).slice(0, 20).forEach(n => ulog(`  ${n.articleId}: ${n.msg}`, 'err'));
     const fallbacks = result.directFallbacks || [];
     if (fallbacks.length) {
       ulog(tl(
@@ -2832,9 +2849,18 @@ async function runBulkUpdate(args) {
   const { updates, dryRun, delay, verify, fastMode, en } = args || {};
   const L = (de, english) => (en ? english : de);
   if (!Array.isArray(updates)) return { ok: 0, err: 0, errors: [{ articleId: '?', msg: 'no updates passed' }], aborted: false };
-  let ok = 0, err = 0;
+  let ok = 0, err = 0, sent = 0;
+  let processed = 0, stopReason = '';
   const errors = [];
+  const notes = [];
   const directFallbacks = [];
+  const isLoginPage = (html) => /User_Login|name=["']userPassword["']|<input[^>]+type=["']password["']/i.test(html || '') && !/name=["']price["']/i.test(html || '');
+  const loggedOutError = () => Object.assign(new Error(L('abgemeldet — Cardmarket zeigt die Anmeldeseite', 'logged out — Cardmarket shows the login page')), { loggedOut: true });
+  const countResult = (articleId, unverified) => {
+    if (unverified == null) { ok++; return; }
+    sent++;
+    if (unverified) notes.push({ articleId, msg: unverified });
+  };
   const total = updates.length;
   const pathParts = location.pathname.split('/').filter(Boolean);
   const lang = pathParts[0] || 'de';
@@ -2897,6 +2923,7 @@ async function runBulkUpdate(args) {
 
     let bodyTxt = '';
     try { bodyTxt = (await res.text()) || ''; } catch (e) {  }
+    if (isLoginPage(bodyTxt)) throw loggedOutError();
     const trimmed = bodyTxt.trim();
     if (trimmed) {
       let failed = false;
@@ -2921,14 +2948,15 @@ async function runBulkUpdate(args) {
       const afterPost = (msg) => { const e = new Error(msg); e.afterPost = true; return e; };
       let verifyHtml;
       try { verifyHtml = await fetchModal(targetId); }
-      catch (ve) { throw afterPost(L('direct: Verifikation nicht ladbar (', 'direct: verification could not be loaded (') + ve.message + ')'); }
+      catch (ve) { if (ve.loggedOut) throw ve; throw afterPost(L('direct: Verifikation nicht ladbar (', 'direct: verification could not be loaded (') + ve.message + ')'); }
       const actualPrice = parseCurrentPrice(verifyHtml);
       if (actualPrice == null) throw afterPost(L('direct: Preis nach dem Update nicht lesbar', 'direct: price not readable after the update'));
       if (Math.abs(actualPrice - u.newPrice) > 0.005) {
         throw afterPost(L(`direct: Verifikation fehlgeschlagen — Cardmarket zeigt ${actualPrice}, erwartet ${u.newPrice}`, `direct: verification failed — Cardmarket shows ${actualPrice}, expected ${u.newPrice}`));
       }
+      return commentNote(verifyHtml, u);
     }
-    return true;
+    return '';
   }
 
   async function fastUpdate(targetId, newPrice, newComments, applyComments) {
@@ -2994,7 +3022,7 @@ async function runBulkUpdate(args) {
           try {
             const cloned = res.clone();
             const text = await cloned.text();
-            window.__cmFetchLog.push({ url, method, status: res.status, body: text.slice(0, 500), ts: Date.now() });
+            window.__cmFetchLog.push({ url, method, status: res.status, body: text.slice(0, 500), login: isLoginPage(text), ts: Date.now() });
             if (window.__cmFetchLog.length > 50) window.__cmFetchLog.shift();
             console.log(`[CM-Fetch] ${method} ${url} → ${res.status}`, text.slice(0, 200));
           } catch {}
@@ -3013,7 +3041,7 @@ async function runBulkUpdate(args) {
       const xhr = this;
       xhr.addEventListener('load', function() {
         try {
-          window.__cmFetchLog.push({ url: xhr._cmUrl, method: xhr._cmMethod, status: xhr.status, body: (xhr.responseText || '').slice(0, 500), ts: Date.now() });
+          window.__cmFetchLog.push({ url: xhr._cmUrl, method: xhr._cmMethod, status: xhr.status, body: (xhr.responseText || '').slice(0, 500), login: isLoginPage(xhr.responseText), ts: Date.now() });
           if (window.__cmFetchLog.length > 50) window.__cmFetchLog.shift();
           console.log(`[CM-XHR] ${xhr._cmMethod} ${xhr._cmUrl} → ${xhr.status}`, (xhr.responseText || '').slice(0, 200));
         } catch {}
@@ -3027,7 +3055,29 @@ async function runBulkUpdate(args) {
     const url = `/${lang}/${game}/Modal/Article_EditArticleModal?showUserOffersRow=1&idArticle=${id}`;
     const res = await fetch(url, { credentials: 'include' });
     if (!res.ok) throw new Error(`modal HTTP ${res.status}`);
-    return await res.text();
+    const html = await res.text();
+    if (isLoginPage(html)) throw loggedOutError();
+    return html;
+  };
+
+  const commentNote = (html, u) => {
+    if (!u.applyComments) return null;
+    const el = new DOMParser().parseFromString(html, 'text/html').querySelector('textarea[name="comments"], textarea[name="comment"], input[name="comments"], input[name="comment"]');
+    const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+    if (el && norm(el.value) === norm(u.newComments)) return null;
+    return L('Kommentar steht nach dem Speichern anders bei Cardmarket als in der CSV', 'comment on Cardmarket differs from the CSV after saving');
+  };
+
+  const checkDeleted = async (id) => {
+    const res = await fetch(`/${lang}/${game}/Modal/Article_EditArticleModal?showUserOffersRow=1&idArticle=${id}`, { credentials: 'include' });
+    if (res.status === 404) return null;
+    const html = res.ok ? await res.text() : '';
+    if (isLoginPage(html)) throw loggedOutError();
+    if (!res.ok || /Just a moment|Checking your browser|cf-browser-verification|cf-chl/i.test(html)) {
+      throw new Error(L(`Löschen gesendet, Prüfung nicht ladbar (HTTP ${res.status})`, `delete sent, check could not be loaded (HTTP ${res.status})`));
+    }
+    if (parseCurrentPrice(html) != null) throw new Error(L('Löschen gesendet, der Artikel ist aber noch vorhanden', 'delete sent, but the article is still there'));
+    return L('Löschen gesendet, Ergebnis nicht eindeutig', 'delete sent, result unclear');
   };
 
   const parseCurrentPrice = (html) => {
@@ -3103,6 +3153,8 @@ async function runBulkUpdate(args) {
   const openModalAndGetForm = async (articleId) => {
     let form = await openModalAndGetFormCore(articleId, 15000);
     if (form) return form;
+    if (isLoginPage(modalContainer.innerHTML)) throw loggedOutError();
+    try { await fetchModal(articleId); } catch (e) { if (e.loggedOut) throw e; }
     console.warn(`[CM-Update] [${articleId}] modal-timeout 15s, retrying with 20s after 1.5s pause`);
     await new Promise(r => setTimeout(r, 1500));
     document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
@@ -3141,11 +3193,18 @@ async function runBulkUpdate(args) {
     document.body.style.paddingRight = '';
   };
 
+  const MAX_FAILS_IN_ROW = 5;
+  let failsInRow = 0, errBefore = 0;
   for (let i = 0; i < updates.length; i++) {
     if (window.__cmUpdateStop) break;
+    failsInRow = err > errBefore ? failsInRow + 1 : 0;
+    errBefore = err;
+    if (!stopReason && failsInRow >= MAX_FAILS_IN_ROW) stopReason = 'failures';
+    if (stopReason) break;
+    processed++;
     const u = updates[i];
     const targetId = u.rebindTo || u.articleId;
-    window.__cmUpdateProgress = { phase: dryRun ? 'dry-run' : 'updating', done: i, total, ok, err };
+    window.__cmUpdateProgress = { phase: dryRun ? 'dry-run' : 'updating', done: i, total, ok, err, sent };
 
     try {
       setStep('start', targetId);
@@ -3154,8 +3213,9 @@ async function runBulkUpdate(args) {
         if (dryRun) {
           const probe = await fetch(`/${lang}/${game}/Modal/Article_EditArticleModal?showUserOffersRow=1&idArticle=${targetId}`, { credentials: 'include' });
           if (!probe.ok) throw new Error(`dry-delete: HTTP ${probe.status}`);
+          if (isLoginPage(await probe.text())) throw loggedOutError();
           ok++;
-          window.__cmUpdateProgress = { phase: 'dry-delete', done: i + 1, total, ok, err };
+          window.__cmUpdateProgress = { phase: 'dry-delete', done: i + 1, total, ok, err, sent };
           if (delay) await new Promise(r => setTimeout(r, delay));
           continue;
         }
@@ -3173,9 +3233,10 @@ async function runBulkUpdate(args) {
           });
         } catch (e) { throw new Error(`delete: ${e.message}`); }
         if (!deleteRes.ok) throw new Error(`delete: HTTP ${deleteRes.status}`);
-        ok++;
+        if (isLoginPage(await deleteRes.text())) throw loggedOutError();
+        countResult(targetId, verify ? await checkDeleted(targetId) : '');
         setStep('deleted', targetId);
-        window.__cmUpdateProgress = { phase: 'deleted', done: i + 1, total, ok, err };
+        window.__cmUpdateProgress = { phase: 'deleted', done: i + 1, total, ok, err, sent };
         if (delay) await new Promise(r => setTimeout(r, delay));
         continue;
       }
@@ -3185,9 +3246,10 @@ async function runBulkUpdate(args) {
           const probeRes = await fetch(`/${lang}/${game}/Modal/Article_EditArticleModal?showUserOffersRow=1&idArticle=${targetId}`, { credentials: 'include' });
           if (!probeRes.ok) throw new Error(`fast-dry: HTTP ${probeRes.status}`);
           const html = await probeRes.text();
+          if (isLoginPage(html)) throw loggedOutError();
           if (!/form[^>]*id="Edit/i.test(html)) throw new Error('fast-dry: no edit form');
           ok++;
-          window.__cmUpdateProgress = { phase: 'dry-run-fast', done: i + 1, total, ok, err };
+          window.__cmUpdateProgress = { phase: 'dry-run-fast', done: i + 1, total, ok, err, sent };
           continue;
         }
         const form = await openModalAndGetForm(targetId);
@@ -3195,25 +3257,25 @@ async function runBulkUpdate(args) {
         checkFormArticle(form, targetId);
         await closeModal();
         ok++;
-        window.__cmUpdateProgress = { phase: 'dry-run', done: i + 1, total, ok, err };
+        window.__cmUpdateProgress = { phase: 'dry-run', done: i + 1, total, ok, err, sent };
         continue;
       }
 
       if (fastMode) {
         try {
           setStep('direct-post', targetId);
-          await directUpdate(u);
-          ok++;
+          countResult(targetId, await directUpdate(u));
           setStep('direct-done', targetId);
-          window.__cmUpdateProgress = { phase: 'updating-direct', done: i + 1, total, ok, err };
+          window.__cmUpdateProgress = { phase: 'updating-direct', done: i + 1, total, ok, err, sent };
           if (delay) await new Promise(r => setTimeout(r, delay));
           continue;
         } catch (directErr) {
+          if (directErr && directErr.loggedOut) throw directErr;
           if (directErr && directErr.afterPost) {
             err++;
             errors.push({ articleId: targetId, msg: directErr.message + L(' (POST war abgesetzt — bitte prüfen)', ' (the POST was sent — please check)') });
             setStep('direct-unverified', targetId);
-            window.__cmUpdateProgress = { phase: 'updating-direct', done: i + 1, total, ok, err };
+            window.__cmUpdateProgress = { phase: 'updating-direct', done: i + 1, total, ok, err, sent };
             if (delay) await new Promise(r => setTimeout(r, delay));
             continue;
           }
@@ -3221,7 +3283,7 @@ async function runBulkUpdate(args) {
             err++;
             errors.push({ articleId: targetId, msg: directErr.message + L(' — kein Bearbeiten-Fenster auf dieser Seite verfügbar. Bitte eine Stock/Offers-Seite öffnen.', ' — no edit dialog available on this page. Please open a Stock/Offers page.') });
             setStep('direct-no-modal', targetId);
-            window.__cmUpdateProgress = { phase: 'updating-direct', done: i + 1, total, ok, err };
+            window.__cmUpdateProgress = { phase: 'updating-direct', done: i + 1, total, ok, err, sent };
             if (delay) await new Promise(r => setTimeout(r, delay));
             continue;
           }
@@ -3232,7 +3294,7 @@ async function runBulkUpdate(args) {
       }
 
       const form = await openModalAndGetForm(targetId);
-      if (!form) throw new Error('modal did not load form within 5s');
+      if (!form) throw new Error(L('Das Bearbeiten-Fenster hat kein Formular geladen', 'the edit dialog did not load a form'));
       setStep('form-loaded', targetId);
 
       await new Promise(r => setTimeout(r, 150));
@@ -3282,6 +3344,7 @@ async function runBulkUpdate(args) {
       const startLogLen = (window.__cmFetchLog || []).length;
       let gotResponse = false;
       let responseStatus = null;
+      let responseLogin = false;
       for (let t = 0; t < 20; t++) {
         await new Promise(r => setTimeout(r, 100));
         const log = window.__cmFetchLog || [];
@@ -3289,43 +3352,45 @@ async function runBulkUpdate(args) {
           gotResponse = true;
           const latest = log[log.length - 1];
           responseStatus = latest?.status;
+          responseLogin = !!latest?.login || isLoginPage(latest?.body);
           break;
         }
       }
       setStep(gotResponse ? `ajax-${responseStatus}` : 'ajax-timeout', targetId);
 
-      if (gotResponse && responseStatus && responseStatus < 400) {
-        ok++;
-        setStep('done-ok', targetId);
-      } else if (verify) {
+      if (responseLogin) throw loggedOutError();
+      if (verify) {
         await closeModal();
         setStep('verifying', targetId);
         const verifyHtml = await fetchModal(targetId);
         const actualPrice = parseCurrentPrice(verifyHtml);
-        if (actualPrice == null) throw new Error('verify: cant parse price');
+        if (actualPrice == null) throw new Error(L('Verifikation: Preis nach dem Update nicht lesbar', 'verification: price not readable after the update'));
         if (Math.abs(actualPrice - u.newPrice) > 0.005) {
-          throw new Error(`verify FAIL: still ${actualPrice} (wanted ${u.newPrice}, was ${oldPriceVal})`);
+          throw new Error(L(`Verifikation fehlgeschlagen — Cardmarket zeigt ${actualPrice}, erwartet ${u.newPrice} (vorher ${oldPriceVal})`, `verification failed — Cardmarket shows ${actualPrice}, expected ${u.newPrice} (was ${oldPriceVal})`));
         }
-        ok++;
+        countResult(targetId, commentNote(verifyHtml, u));
         setStep('done-ok', targetId);
+      } else if (responseStatus >= 400) {
+        throw new Error(L(`Speichern: HTTP ${responseStatus}`, `save: HTTP ${responseStatus}`));
       } else {
-        ok++;
+        countResult(targetId, gotResponse ? '' : L('keine Antwort von Cardmarket gesehen', 'no answer from Cardmarket seen'));
         setStep('done-no-verify', targetId);
       }
 
       await closeModal();
     } catch (e) {
       err++;
+      if (e.loggedOut) stopReason = 'loggedOut';
       const errId = u.rebindTo ? `${u.articleId}→${u.rebindTo}` : u.articleId;
       errors.push({ articleId: errId, msg: e.message });
     }
     try { await closeModal(); } catch {}
 
-    window.__cmUpdateProgress = { phase: dryRun ? 'dry-run' : 'updating', done: i + 1, total, ok, err };
+    window.__cmUpdateProgress = { phase: dryRun ? 'dry-run' : 'updating', done: i + 1, total, ok, err, sent };
     if (delay) await new Promise(r => setTimeout(r, delay));
   }
 
-  const finalResult = { ok, err, errors, directFallbacks, aborted: !!window.__cmUpdateStop };
+  const finalResult = { ok, err, sent, errors, notes, directFallbacks, stopReason, notProcessed: total - processed, aborted: !!window.__cmUpdateStop };
   window.__cmUpdateResult = finalResult;
   return finalResult;
  } catch (topErr) {
