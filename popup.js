@@ -1,6 +1,7 @@
 const btnRun = document.getElementById('run');
 const btnDetach = document.getElementById('detach');
 const statusEl = document.getElementById('status');
+const exportNoticeEl = document.getElementById('exportNotice');
 const maxPagesEl = document.getElementById('maxPages');
 const delayEl = document.getElementById('delay');
 const langEl = document.getElementById('lang');
@@ -121,6 +122,7 @@ const log = (msg, cls = '') => {
   const d = document.createElement('div');
   if (cls) d.className = cls;
   d.textContent = msg;
+  statusEl.style.display = 'block';
   statusEl.appendChild(d);
   statusEl.scrollTop = statusEl.scrollHeight;
 };
@@ -312,9 +314,37 @@ if (btnExportSets) btnExportSets.addEventListener('click', () => {
   runExport(0, { selectedSets });
 });
 
+function exportGaps(result) {
+  const gaps = [];
+  const list = (items) => items.slice(0, 15).join(', ') + (items.length > 15 ? ` … +${items.length - 15}` : '');
+  const errors = result.scopeErrors || [];
+  const c = result.completeness;
+  if (result.error) gaps.push(tl(`Der Export brach mit einem Fehler ab: ${result.error}`, `The export stopped with an error: ${result.error}`));
+  if (result.aborted) gaps.push(tl('Der Export wurde abgebrochen, alles danach fehlt.', 'The export was aborted, everything after that point is missing.'));
+  if (errors.length) gaps.push(tl(`${errors.length} Bereich(e) fehlgeschlagen: ${list(errors.map(e => e.label))}`, `${errors.length} scope(s) failed: ${list(errors.map(e => e.label))}`));
+  if (c && c.missingTotal > 0) {
+    const sets = list(c.shortfalls.map(s => `${s.name} ${s.observed}/${s.expected}`));
+    gaps.push(tl(`${c.missingTotal} von ${c.expectedTotal} Karten fehlen: ${sets}`, `${c.missingTotal} of ${c.expectedTotal} cards are missing: ${sets}`));
+  }
+  return gaps;
+}
+
+function showExportNotice(gaps) {
+  exportNoticeEl.textContent = '';
+  exportNoticeEl.style.display = gaps.length ? 'block' : 'none';
+  if (!gaps.length) return;
+  const head = document.createElement('b');
+  head.textContent = tl('⚠ Unvollständiger Export. Die Datei endet auf -TEILEXPORT.csv.', '⚠ Incomplete export. The file name ends in -TEILEXPORT.csv.');
+  exportNoticeEl.appendChild(head);
+  for (const gap of gaps) {
+    const d = document.createElement('div');
+    d.textContent = gap;
+    exportNoticeEl.appendChild(d);
+  }
+}
+
 async function runExport(maxPages, opts = {}) {
   const exportStartedAt = Date.now();
-  let partialExport = false;
   const selectedSets = opts.selectedSets || null;
   const selectedExpansionIds = selectedSets ? selectedSets.map(s => String(s.id)) : null;
   btnRun.disabled = true;
@@ -325,6 +355,7 @@ async function runExport(maxPages, opts = {}) {
   progTextEl.textContent = t('progress_starting');
   progFillEl.style.width = '0%';
   statusEl.innerHTML = '';
+  showExportNotice([]);
   let pollTimer = null;
   try {
     const tab = await getTargetTab();
@@ -373,7 +404,6 @@ async function runExport(maxPages, opts = {}) {
       log(t('log_error', [result.error]), 'err');
       if (result.debugSnippet) log(result.debugSnippet.slice(0, 500));
       if (!(result.rows && result.rows.length)) return;
-      partialExport = true;
       log(tl(
         `⚠ Teil-Export wird trotzdem gespeichert: ${result.rows.length} Zeilen bis zum Fehler. NICHT als vollständigen Bestand verwenden.`,
         `⚠ Saving a partial export anyway: ${result.rows.length} rows collected before the error. Do NOT treat this as your complete stock.`
@@ -470,6 +500,9 @@ async function runExport(maxPages, opts = {}) {
       }
     }
 
+    const gaps = exportGaps(result);
+    showExportNotice(gaps);
+
     const meta = {
       exportedAt: new Date().toISOString(),
       lang: langEl.value,
@@ -489,7 +522,7 @@ async function runExport(maxPages, opts = {}) {
           setMarker = `-${selectedSets.length}sets`;
         }
       }
-      const fname = `cardmarket-stock-${new Date().toISOString().slice(0, 10)}-${meta.lang}-${meta.game}-v${meta.toolVersion}${setMarker}${partialExport ? '-TEILEXPORT' : ''}.csv`;
+      const fname = `cardmarket-stock-${new Date().toISOString().slice(0, 10)}-${meta.lang}-${meta.game}-v${meta.toolVersion}${setMarker}${gaps.length ? '-TEILEXPORT' : ''}.csv`;
       try {
         await chrome.downloads.download({ url: reader.result, filename: fname, saveAs: true });
         log(t('log_download', [fname]), 'ok');
