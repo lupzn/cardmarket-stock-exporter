@@ -17,8 +17,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
     your only other listing of the same card with the same language, condition and
     reverse holo, even if that one was foil, signed or priced differently. Now
     foil, first edition, signed, altered and playset have to match as well, and
-    the current price has to equal the original price in the CSV. The CSV needs
-    all of these columns. Re-matched rows are marked in the preview and counted in
+    the current price and comment have to equal the originals in the CSV. The CSV
+    needs all of these columns. Re-matched rows are marked in the preview and counted in
     the confirm dialog. A row with `delete=Y` never deletes a different listing.
   - *Unreadable prices.* "01. Dez" (what German Excel makes of a typed 1.12) was
     read as 1.00, and "1,125" as 1125. Now a price has to be a plain number with at
@@ -28,22 +28,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
     appeared. Now the form has to belong to the expected article, otherwise the row
     counts as failed and nothing is saved. A second run in the same tab is refused.
   - *Fast Mode.* Condition, language and reverse holo were written from the CSV
-    without being shown. They now come from the Cardmarket form. If the CSV says
-    something else, the row is skipped, with or without Fast Mode.
+    without being shown. They now come from the Cardmarket form, exactly as the form
+    itself holds them. If the CSV says something else, the row is skipped, with or
+    without Fast Mode. If the form has no field for reverse holo and the CSV says Y,
+    Fast Mode does not write the row.
+  - *Long runs.* Fast Mode wrote back the quantity it had read for the preview, even
+    if a copy had been sold since. If the preview data of a row is older than 60
+    seconds, the tool now reads the form again and uses the current quantity,
+    condition, language, attributes and comment. If the price has changed since the
+    preview, the row is skipped, with or without Fast Mode.
   - *Large decreases.* The 200 % limit never stopped a decrease, 100.00 to 1.00
     went through. Decreases now have their own limit, 50 % by default.
 - **"OK" now means checked.** Without "Verify after update" a write is reported as
   "sent, not verified". With it, every price, written comment and delete is read back.
+  A delete counts as failed only if Cardmarket still shows the edit form of that listing.
 - **The run stops** after 5 failures in a row or when Cardmarket shows the login
   page, and says how many rows were not processed. Before, it could report "30 OK"
   after a logout although only 3 prices had changed.
+- **A second run in the same tab** is refused, and the "Abort" button then stops the run
+  that is already going on, also after the popup had been closed.
 - **Loading the preview** shows its progress and names a logout or a Cloudflare block
   instead of ending with a script error.
 - **Set selection**: the button count follows every tick, the result names the rows
   left out, and the choice before loading works on every analysis, not only the first.
 - **Export messages are visible again.** The log had been hidden since 2.3.0.
-- **Incomplete exports** (a failed set, missing cards, an aborted run) are saved as
-  `…-TEILEXPORT.csv`, with a red notice that says what is missing.
+- **Incomplete exports** (a failed set, a set that stays incomplete, a page limit that
+  cuts off pages, missing cards, an aborted run) are saved as `…-TEILEXPORT.csv`, with a
+  red notice that says what is missing, also with a card language filter. Up to 3
+  missing cards, or 0.05 % of a large stock, count as sold during the export: the file
+  keeps its normal name and the log names the number.
 
 ---
 
