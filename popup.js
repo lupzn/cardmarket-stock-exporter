@@ -1857,6 +1857,62 @@ function parsePrice(s) {
   const n = parseFloat(ganz + (bruch ? '.' + bruch : ''));
   return Number.isFinite(n) ? n : 0;
 }
+function installEditFormReader() {
+  window.__cmReadEditForm = (html) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    let form = doc.querySelector('form[id^="Edit"]');
+    let priceInput = form?.querySelector('input[name="price"]');
+    if (!priceInput) {
+      priceInput = doc.querySelector('input[name="price"]');
+      if (priceInput) form = priceInput.closest('form');
+    }
+    if (!priceInput) return null;
+    const scope = form || doc;
+    const readControl = (name) => {
+      const els = [...scope.querySelectorAll(`input[name="${name}"], select[name="${name}"]`)];
+      if (!els.length) return undefined;
+      const sel = els.find(el => el.tagName === 'SELECT');
+      if (sel) {
+        const opt = sel.querySelector('option[selected]');
+        return opt ? { value: (opt.getAttribute('value') ?? opt.textContent).trim(), text: opt.textContent.trim() } : null;
+      }
+      const on = els.find(el => (el.type === 'checkbox' || el.type === 'radio') && el.checked);
+      if (on) return { value: on.value, text: '', checked: on.type === 'checkbox' ? true : undefined };
+      const plain = els.find(el => el.type !== 'checkbox' && el.type !== 'radio');
+      if (plain) return { value: String(plain.value || '').trim(), text: '' };
+      return els.some(el => el.type === 'checkbox') ? { value: '0', text: '', checked: false } : null;
+    };
+    const isOn = (c) => {
+      if (!c) return null;
+      if (c.checked != null) return c.checked;
+      for (const v of [c.value, c.text]) {
+        if (/^(1|true|y|yes|ja)$/i.test(v)) return true;
+        if (/^(0|false|n|no|nein)$/i.test(v)) return false;
+      }
+      return null;
+    };
+    const controls = {};
+    scope.querySelectorAll('input[name^="is"], select[name^="is"]').forEach(el => {
+      const n = el.getAttribute('name');
+      if (/^is[A-Z]/.test(n) && !(n in controls)) controls[n] = readControl(n);
+    });
+    const flags = {};
+    Object.keys(controls).forEach(n => { flags[n] = isOn(controls[n]); });
+    const commentsEl = scope.querySelector('textarea[name="comments"], textarea[name="comment"], input[name="comments"], input[name="comment"]');
+    let amount = readControl('editAmount');
+    if (amount === undefined) amount = readControl('amount');
+    return {
+      price: priceInput.getAttribute('value') || priceInput.value || '',
+      comments: commentsEl ? (commentsEl.value || commentsEl.textContent || '') : null,
+      flags,
+      controls,
+      editAmount: amount ? amount.value : null,
+      condition: readControl('condition') || null,
+      language: readControl('idLanguage') || null,
+      readAt: Date.now(),
+    };
+  };
+}
 function parsePriceCell(s) {
   const m = String(s ?? '').trim().match(/^(?:€\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*€?)$/);
   return m ? parseFloat((m[1] || m[2]).replace(',', '.')) : null;
@@ -1897,7 +1953,7 @@ function conditionCode(s) {
 function attributeDiffs(u, live) {
   const diffs = [];
   const add = (de, en, csv, cm) => diffs.push(tl(`${de} CSV ${csv}, Cardmarket ${cm}`, `${en} CSV ${csv}, Cardmarket ${cm}`));
-  const liveCond = conditionCode(live.condition?.value) || conditionCode(live.condition?.text);
+  const liveCond = conditionCode(live.condition?.text) || conditionCode(live.condition?.value);
   if (u.condition && liveCond && (conditionCode(u.condition) || u.condition) !== liveCond) add('Zustand', 'condition', u.condition, liveCond);
   const ll = live.language;
   const csvLangId = STOCK_LANG_NAME_TO_ID[u.language] || (/^\d+$/.test(u.language) ? u.language : '');
@@ -2098,7 +2154,10 @@ btnAnalyze.addEventListener('click', async () => {
   if (recovered > 0) ulog(tl(`ℹ ${recovered} ArticleIDs aus Scientific-Notation wiederhergestellt (Excel-Bug)`, `ℹ ${recovered} ArticleIDs recovered from scientific notation (Excel bug)`), 'ok');
   const idProductCount = updates.filter(u => u.idProduct).length;
   const idProductCoverage = updates.length ? (idProductCount / updates.length * 100).toFixed(0) : 0;
-  if (idProductCount > 0) {
+  const missingForRebind = ['ReverseHolo', 'Foil', 'FirstEd', 'Signed', 'Altered', 'Playset', '_OriginalPrice_EUR', '_OriginalComments'].filter(c => !headers.includes(c));
+  if (idProductCount > 0 && missingForRebind.length > 0) {
+    ulog(tl(`⚠ Auto-Rebind nicht möglich, in der CSV fehlt: ${missingForRebind.join(', ')}. Dafür neu exportieren.`, `⚠ Auto-rebind not possible, the CSV lacks: ${missingForRebind.join(', ')}. Export again to use it.`), 'err');
+  } else if (idProductCount > 0) {
     ulog(tl(`ℹ idProduct in ${idProductCount}/${updates.length} Zeilen (${idProductCoverage}%) — Auto-Rebind aktiv für 404er`, `ℹ idProduct in ${idProductCount}/${updates.length} rows (${idProductCoverage}%) — auto-rebind active for 404s`), 'ok');
   } else if (updates.length > 0) {
     ulog(tl(`⚠ Keine idProduct-Spalte in CSV — Auto-Rebind nicht möglich. Re-export mit v2.1+ empfohlen.`, `⚠ No idProduct column in CSV — auto-rebind not possible. Re-export with v2.1+ recommended.`), 'err');
@@ -2172,6 +2231,10 @@ btnAnalyze.addEventListener('click', async () => {
         u._setFilterSkipped = true;
       }
     }
+    preFetchList.querySelectorAll('input[type="checkbox"]:not(:checked)').forEach(cb => {
+      cb.disabled = true;
+      cb.nextElementSibling.textContent += tl(' (nicht geladen, zum Hinzunehmen neu analysieren)', ' (not loaded, analyze again to include it)');
+    });
     setSkippedRows = updates.filter(u => u._setFilterSkipped).length;
     ulog(tl(`Set-Filter: ${selectedPre.size}/${Object.keys(preFetchSetGroups).length} Sets gewählt. ${userEditedUpdates.length - setSkippedRows} Items werden gefetched (${setSkippedRows} sets-skipped).`, `Set filter: ${selectedPre.size}/${Object.keys(preFetchSetGroups).length} sets selected. ${userEditedUpdates.length - setSkippedRows} items will be fetched (${setSkippedRows} sets skipped).`), 'ok');
   }
@@ -2211,6 +2274,7 @@ btnAnalyze.addEventListener('click', async () => {
       updateProgTextEl.textContent = `${phase}: ${p.done}/${p.total}${waiting}`;
     } catch {}
   }, 600);
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: installEditFormReader });
   let [{ result: fetchResult }] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     world: 'MAIN',
@@ -2222,6 +2286,7 @@ btnAnalyze.addEventListener('click', async () => {
       reverseHolo: u.reverseHolo,
       flags: u.flags,
       origPrice: u._refPrice,
+      origComments: u._refComments,
       wantsDelete: u.wantsDelete,
     })), isSlowMode, rows.map(r => (r.ArticleID || '').trim())],
     func: async (items, slowMode, csvIds) => {
@@ -2273,21 +2338,13 @@ btnAnalyze.addEventListener('click', async () => {
               await sleep(backoff);
               continue;
             }
-            const doc = new DOMParser().parseFromString(html, 'text/html');
-            let form = doc.querySelector('form[id^="Edit"]');
-            let priceInput = form?.querySelector('input[name="price"]');
-            if (!priceInput) {
-              const anyPriceInput = doc.querySelector('input[name="price"]');
-              if (anyPriceInput) {
-                form = anyPriceInput.closest('form');
-                priceInput = anyPriceInput;
-              }
-            }
-            if (!priceInput) {
+            const state = window.__cmReadEditForm(html);
+            if (!state) {
               if (/login|signin|anmelden/i.test(html.slice(0, 2000))) {
                 window.__cmUpdateProgress = Object.assign({}, window.__cmUpdateProgress || {}, { sessionExpired: true, lastErr: 'Login-Redirect erkannt — Session abgelaufen' });
                 throw new Error('Session expired');
               }
+              const doc = new DOMParser().parseFromString(html, 'text/html');
               if (!window.__cmModalNullSamples) window.__cmModalNullSamples = [];
               if (window.__cmModalNullSamples.length < 3) {
                 const sample = {
@@ -2302,47 +2359,7 @@ btnAnalyze.addEventListener('click', async () => {
               }
               return null;
             }
-            const price = priceInput.getAttribute('value') || priceInput.value || '';
-            const commentsEl = form ? form.querySelector('textarea[name="comments"], textarea[name="comment"], input[name="comments"], input[name="comment"]') : doc.querySelector('textarea[name="comments"], textarea[name="comment"]');
-            const comments = commentsEl ? (commentsEl.value || commentsEl.textContent || '') : null;
-            const readChk = (name) => {
-              const el = (form || doc).querySelector(`input[name="${name}"]`);
-              if (!el) return null;
-              if (el.type === 'checkbox' || el.type === 'radio') return el.checked;
-              const v = el.value || '';
-              return v === '1' || v.toLowerCase() === 'true' || v.toLowerCase() === 'y';
-            };
-            const flags = {};
-            const isNames = new Set();
-            (form || doc).querySelectorAll('input[name^="is"]').forEach(el => {
-              const n = el.getAttribute('name') || '';
-              if (/^is[A-Z]/.test(n)) isNames.add(n);
-            });
-            isNames.forEach(n => {
-              const els = [...(form || doc).querySelectorAll(`input[name="${n}"]`)];
-              const box = els.find(e => e.type === 'checkbox' || e.type === 'radio');
-              if (box) { flags[n] = box.checked; return; }
-              const v = String(els[0]?.value ?? '').toLowerCase();
-              flags[n] = (v === '1' || v === 'true' || v === 'y') ? true : (v === '0' || v === 'false' || v === 'n' ? false : null);
-            });
-            ['isReverseHolo', 'isFoil', 'isSigned', 'isAltered', 'isFirstEd', 'isPlayset'].forEach(n => {
-              if (!(n in flags)) flags[n] = readChk(n);
-            });
-            const amountSel = (form || doc).querySelector('select[name="editAmount"]');
-            const amountOpt = amountSel ? amountSel.querySelector('option[selected]') : null;
-            const amountEl = (form || doc).querySelector('input[name="editAmount"], input[name="amount"]');
-            const editAmount = amountSel
-              ? (amountOpt ? (amountOpt.getAttribute('value') || amountOpt.textContent || '').trim() : null)
-              : (amountEl ? (amountEl.value || amountEl.getAttribute('value') || '') : null);
-            const readChoice = (name) => {
-              const sel = (form || doc).querySelector(`select[name="${name}"]`);
-              const opt = sel ? sel.querySelector('option[selected]') : null;
-              if (sel) return opt ? { value: (opt.getAttribute('value') ?? opt.textContent).trim(), text: opt.textContent.trim() } : null;
-              const inputs = [...(form || doc).querySelectorAll(`input[name="${name}"]`)];
-              const inp = inputs.find(el => el.type !== 'radio') || inputs.find(el => el.checked);
-              return inp ? { value: String(inp.value || '').trim(), text: '' } : null;
-            };
-            return { price, comments, flags, editAmount, condition: readChoice('condition'), language: readChoice('idLanguage') };
+            return state;
           } catch (e) {
             if (e?.message === 'Session expired') throw e;
             if (attempt < 1) { attempt++; await sleep(2500); continue; }
@@ -2423,10 +2440,12 @@ btnAnalyze.addEventListener('click', async () => {
       const flagNames = ['isFoil', 'isFirstEd', 'isSigned', 'isAltered', 'isPlayset'];
       const canRebind = (item) => !!item.idProduct && !item.wantsDelete && item.origPrice > 0
         && item.reverseHolo != null && flagNames.every(n => item.flags[n] != null);
+      const sameText = (a, b) => String(a).replace(/\s+/g, ' ').trim() === String(b).replace(/\s+/g, ' ').trim();
       const sameCard = (item, state) => {
         const f = state.flags || {};
         return !!f.isReverseHolo === item.reverseHolo
           && flagNames.every(n => !!f[n] === item.flags[n])
+          && (item.origComments == null || state.comments == null || sameText(state.comments, item.origComments))
           && Math.abs(parseFloat(String(state.price || '').replace(',', '.')) - item.origPrice) < 0.005;
       };
 
@@ -2461,7 +2480,7 @@ btnAnalyze.addEventListener('click', async () => {
         }));
         for (const r of results) {
           out[r.articleId] = r.state
-            ? { price: r.state.price, comments: r.state.comments ?? null, flags: r.state.flags || null, editAmount: r.state.editAmount ?? null, condition: r.state.condition, language: r.state.language }
+            ? r.state
             : { price: null, comments: null, flags: null, editAmount: '' };
           if (r.fatal === 'blocked') blockedCount++;
           if (r.state) consecutiveFails = 0;
@@ -2489,7 +2508,7 @@ btnAnalyze.addEventListener('click', async () => {
         if (newId && newId !== it.articleId) {
           const state = await fetchArticleState(newId).catch(() => null);
           if (state && sameCard(it, state)) {
-            out[it.articleId] = { price: state.price, comments: state.comments, flags: state.flags || null, editAmount: state.editAmount || '', condition: state.condition, language: state.language, rebindTo: newId };
+            out[it.articleId] = { ...state, rebindTo: newId };
           }
         }
         window.__cmUpdateProgress = Object.assign({}, window.__cmUpdateProgress || {}, { phase: 'rebind', done: i + 1, total: notFound.length });
@@ -2546,6 +2565,7 @@ btnAnalyze.addEventListener('click', async () => {
   const updateCommentsMode = updateCommentsEl.checked;
   const preview = [];
   const differing = [];
+  const notInFastMode = [];
   let rebindCount = 0;
   let commentsChangedCount = 0;
   for (const u of updates) {
@@ -2563,7 +2583,8 @@ btnAnalyze.addEventListener('click', async () => {
     }
     u.oldPrice = parseFormPrice(oldStr);
     u.oldComments = r.comments ?? null;
-    u._fetchedFlags = r.flags || null;
+    u._fetchedControls = r.controls || {};
+    u._readAt = r.readAt || 0;
     u._fetchedAmount = r.editAmount ?? null;
     u._fetchedCondition = r.condition?.value || '';
     u._fetchedLanguage = r.language?.value || '';
@@ -2604,6 +2625,7 @@ btnAnalyze.addEventListener('click', async () => {
     if (priceChanged) changeTags.push('price');
     if (commentsChanged) changeTags.push('comments');
     u.status = (u.rebindTo ? 'ok (rebound) ' : 'ok ') + changeTags.join('+');
+    if (u.reverseHolo && !('isReverseHolo' in u._fetchedControls)) notInFastMode.push((u.name || u.articleId).slice(0, 40));
     preview.push(u);
   }
 
@@ -2728,6 +2750,10 @@ btnAnalyze.addEventListener('click', async () => {
   if (notFoundFinal.length > 0) {
     html = `<div class="warn">⚠ ${notFoundFinal.length} ArticleIDs nicht gefunden auf Cardmarket (verkauft/gelöscht/idProduct fehlt)</div>` + html;
   }
+  if (notInFastMode.length > 0) {
+    html = skippedRowsBox(tl(`${notInFastMode.length} Zeilen schreibt der Fast Mode nicht: Laut CSV sind sie Reverse Holo, das Cardmarket-Formular zeigt dafür aber kein Feld. Ohne Fast Mode werden sie geschrieben.`,
+                             `${notInFastMode.length} rows are not written in Fast Mode: the CSV says reverse holo, but the Cardmarket form has no field for it. Without Fast Mode they are written.`), notInFastMode) + html;
+  }
   if (differing.length > 0) {
     html = skippedRowsBox(tl(`${differing.length} Zeilen übersprungen: Zustand, Sprache oder Reverse Holo stehen bei Cardmarket anders als in der CSV. Neu exportieren oder die CSV angleichen.`,
                              `${differing.length} rows skipped: condition, language or reverse holo differ between Cardmarket and the CSV. Export again or correct the CSV.`), differing) + html;
@@ -2746,6 +2772,7 @@ btnAnalyze.addEventListener('click', async () => {
   btnUpdate.textContent = t('btn_confirm_update', [okUpdates.length]);
   if (okUpdates.length > 0) {
     btnUpdate.style.display = 'block';
+    updateBulkCountFromSetFilter();
   } else {
     btnUpdate.style.display = 'none';
     const reasons = [];
@@ -2789,6 +2816,24 @@ btnAbortUpdate.addEventListener('click', async () => {
   } catch (e) { ulog(tl('Abort-Fehler: ', 'Abort error: ') + e.message, 'err'); }
 });
 
+let otherRunTimer = null;
+function offerAbortOfOtherRun(tabId) {
+  btnAbortUpdate.style.display = 'block';
+  clearInterval(otherRunTimer);
+  otherRunTimer = setInterval(async () => {
+    let active = false;
+    try {
+      const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: () => !!window.__cmUpdateRunning });
+      active = result;
+    } catch {}
+    if (active || !otherRunTimer) return;
+    clearInterval(otherRunTimer);
+    otherRunTimer = null;
+    btnAbortUpdate.style.display = 'none';
+    ulog(tl('Der andere Lauf in diesem Tab ist beendet.', 'The other run in this tab has ended.'));
+  }, 1000);
+}
+
 function getSelectedSets() {
   const list = document.getElementById('setFilterList');
   if (!list) return null;
@@ -2805,7 +2850,7 @@ function updateBulkCountFromSetFilter() {
 document.getElementById('setFilterList')?.addEventListener('change', updateBulkCountFromSetFilter);
 document.getElementById('setFilterAll')?.addEventListener('click', (e) => {
   e.preventDefault();
-  document.querySelectorAll('#setFilterList input[type="checkbox"]').forEach(cb => cb.checked = true);
+  document.querySelectorAll('#setFilterList input[type="checkbox"]:not(:disabled)').forEach(cb => cb.checked = true);
   updateBulkCountFromSetFilter();
 });
 document.getElementById('setFilterNone')?.addEventListener('click', (e) => {
@@ -2839,6 +2884,8 @@ btnUpdate.addEventListener('click', async () => {
     if (!confirm1) return;
   }
 
+  clearInterval(otherRunTimer);
+  otherRunTimer = null;
   btnUpdate.disabled = true;
   btnAnalyze.disabled = true;
   btnAbortUpdate.style.display = 'block';
@@ -2852,8 +2899,8 @@ btnUpdate.addEventListener('click', async () => {
     btnUpdate.disabled = false; btnAnalyze.disabled = false; btnAbortUpdate.style.display = 'none';
     return;
   }
-  const refuseSecondRun = () => ulog(tl('In diesem Tab läuft schon ein Update. Warte, bis es fertig ist, oder brich es dort ab, wo du es gestartet hast.',
-    'An update is already running in this tab. Wait until it is done, or abort it where you started it.'), 'err');
+  const refuseSecondRun = () => ulog(tl('In diesem Tab läuft schon ein Update. Mit "Abbrechen" hältst du diesen Lauf an. Sonst warte, bis er fertig ist.',
+    'An update is already running in this tab. "Abort" stops that run. Otherwise wait until it is done.'), 'err');
   const [{ result: running }] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     world: 'MAIN',
@@ -2865,10 +2912,14 @@ btnUpdate.addEventListener('click', async () => {
   });
   if (running) {
     refuseSecondRun();
-    btnUpdate.disabled = false; btnAnalyze.disabled = false; btnAbortUpdate.style.display = 'none'; updateProgressEl.style.display = 'none';
+    btnUpdate.disabled = false; btnAnalyze.disabled = false; updateProgressEl.style.display = 'none';
+    offerAbortOfOtherRun(tab.id);
     return;
   }
 
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: installEditFormReader });
+
+  let otherRun = false;
   const pollTimer = setInterval(async () => {
     try {
       const [{ result: p }] = await chrome.scripting.executeScript({
@@ -2895,7 +2946,7 @@ btnUpdate.addEventListener('click', async () => {
     });
     clearInterval(pollTimer);
     let result = scriptResult?.[0]?.result;
-    if (result?.busy) { refuseSecondRun(); return; }
+    if (result?.busy) { refuseSecondRun(); otherRun = true; return; }
     if (!result) {
       ulog(tl('Script result null - probiere Recovery via window.__cmUpdateResult...', 'Script result null - trying recovery via window.__cmUpdateResult...'), 'err');
       try {
@@ -2923,14 +2974,15 @@ btnUpdate.addEventListener('click', async () => {
       ulog(tl(`🔐 Du bist bei Cardmarket abgemeldet. Der Lauf wurde angehalten, ${notProcessed} Zeilen wurden nicht bearbeitet. Neu anmelden und die CSV noch einmal analysieren.`,
               `🔐 You are logged out of Cardmarket. The run was stopped, ${notProcessed} rows were not processed. Log in again and analyze the CSV once more.`), 'err');
     } else if (result.stopReason === 'failures') {
-      ulog(tl(`🛑 5 Fehler in Folge. Der Lauf wurde angehalten, ${notProcessed} Zeilen wurden nicht bearbeitet.`,
-              `🛑 5 failures in a row. The run was stopped, ${notProcessed} rows were not processed.`), 'err');
+      ulog(tl(`🛑 5 Fehler in Folge. Der Lauf wurde angehalten, ${notProcessed} Zeilen wurden nicht bearbeitet. Die CSV noch einmal analysieren und neu starten, schon geänderte Zeilen werden dabei übersprungen.${fastMode ? '' : ' Öffnet sich das Bearbeiten-Fenster nicht mehr, schalte Fast Mode ein.'}`,
+              `🛑 5 failures in a row. The run was stopped, ${notProcessed} rows were not processed. Analyze the CSV again and restart, rows already changed are skipped.${fastMode ? '' : ' If the edit dialog no longer opens, turn on Fast Mode.'}`), 'err');
     } else if (result.aborted && notProcessed > 0) {
       ulog(tl(`Abgebrochen: ${notProcessed} Zeilen wurden nicht bearbeitet.`, `Aborted: ${notProcessed} rows were not processed.`), 'err');
     }
     const sent = result.sent || 0;
-    ulog(tl(`${isDry ? 'DRY-RUN' : 'UPDATE'} fertig: ${result.ok || 0} OK, ${result.err || 0} Fehler${sent ? `, ${sent} gesendet, ungeprüft` : ''}`,
-            `${isDry ? 'DRY-RUN' : 'UPDATE'} done: ${result.ok || 0} OK, ${result.err || 0} errors${sent ? `, ${sent} sent, not verified` : ''}`), result.err || result.stopReason ? 'err' : 'ok');
+    const skippedRows = result.skippedRows || [];
+    ulog(tl(`${isDry ? 'DRY-RUN' : 'UPDATE'} fertig: ${result.ok || 0} OK, ${result.err || 0} Fehler${sent ? `, ${sent} gesendet, ungeprüft` : ''}${skippedRows.length ? `, ${skippedRows.length} übersprungen` : ''}`,
+            `${isDry ? 'DRY-RUN' : 'UPDATE'} done: ${result.ok || 0} OK, ${result.err || 0} errors${sent ? `, ${sent} sent, not verified` : ''}${skippedRows.length ? `, ${skippedRows.length} skipped` : ''}`), result.err || result.stopReason ? 'err' : 'ok');
     const leftOut = setSkippedRows + parsedUpdates.length - filteredUpdates.length;
     if (leftOut > 0) {
       ulog(tl(`ℹ ${leftOut} Zeilen wegen der Set-Auswahl ausgelassen.`, `ℹ ${leftOut} rows left out because of the set selection.`));
@@ -2939,10 +2991,14 @@ btnUpdate.addEventListener('click', async () => {
       ulog(tl('ℹ Ungeprüft heißt: abgeschickt, aber nicht nachgelesen. Mit "Verify nach Update" liest das Tool jede Zeile nach.',
               'ℹ Not verified means: submitted, but not read back. With "Verify after update" the tool reads every row back.'));
     }
+    skippedRows.slice(0, 50).forEach(r => ulog(`  ${r.articleId}: ${r.msg}`, 'err'));
     (result.notes || []).slice(0, 20).forEach(n => ulog(`  ${n.articleId}: ${n.msg}`, 'err'));
     const fallbacks = result.directFallbacks || [];
     if (fallbacks.length) {
-      ulog(tl(
+      ulog(isDry ? tl(
+        `ℹ ${fallbacks.length} Zeile(n) würden nicht über Fast Mode laufen, sondern über das Bearbeiten-Fenster:`,
+        `ℹ ${fallbacks.length} row(s) would not use Fast Mode but the edit dialog:`
+      ) : tl(
         `ℹ ${fallbacks.length} Zeile(n) liefen nicht über Fast Mode, sondern über den sicheren Modal-Flow:`,
         `ℹ ${fallbacks.length} row(s) did not use Fast Mode and went through the safe modal flow instead:`
       ));
@@ -2962,6 +3018,7 @@ btnUpdate.addEventListener('click', async () => {
     btnUpdate.disabled = false;
     btnAnalyze.disabled = false;
     btnAbortUpdate.style.display = 'none';
+    if (otherRun) offerAbortOfOtherRun(tab.id);
   }
 });
 
@@ -2976,6 +3033,11 @@ async function runBulkUpdate(args) {
   let processed = 0, stopReason = '';
   const errors = [];
   const notes = [];
+  const skippedRows = [];
+  const PREVIEW_MAX_AGE_MS = 60000;
+  const isStale = (u) => Date.now() - (u._readAt || 0) > PREVIEW_MAX_AGE_MS;
+  const skipRow = (msg) => Object.assign(new Error(msg), { skip: true });
+  const changedSincePreview = (was, now) => skipRow(L(`übersprungen — Preis seit der Vorschau geändert (${was} → ${now})`, `skipped — price changed since the preview (${was} → ${now})`));
   const directFallbacks = [];
   const isLoginPage = (html) => /User_Login|name=["']userPassword["']|<input[^>]+type=["']password["']/i.test(html || '') && !/name=["']price["']/i.test(html || '');
   const loggedOutError = () => Object.assign(new Error(L('abgemeldet — Cardmarket zeigt die Anmeldeseite', 'logged out — Cardmarket shows the login page')), { loggedOut: true });
@@ -3003,13 +3065,34 @@ async function runBulkUpdate(args) {
     return cachedCmtkn;
   }
 
-  async function directUpdate(u) {
-    const targetId = u.rebindTo || u.articleId;
-    const tkn = await resolveCmtkn(targetId);
-    if (!tkn) throw new Error(L('direct: __cmtkn weder auf der Seite noch im Bearbeiten-Fenster gefunden — lade deine Cardmarket-Bestandsseite neu und versuch es noch einmal', 'direct: __cmtkn not found on page or in edit modal — reload your Cardmarket stock page and retry'));
-    const fd = new FormData();
-    fd.append('__cmtkn', tkn);
-    fd.append('idArticle', targetId);
+  const withForm = (u, state) => ({
+    ...u,
+    oldComments: state.comments,
+    _fetchedControls: state.controls,
+    _fetchedAmount: state.editAmount,
+    _fetchedCondition: state.condition?.value || '',
+    _fetchedLanguage: state.language?.value || '',
+    _readAt: state.readAt,
+  });
+
+  async function refreshStaleRow(u, targetId) {
+    if (!isStale(u)) return u;
+    let state = null;
+    try {
+      state = window.__cmReadEditForm(await fetchModal(targetId));
+    } catch (e) {
+      if (e.loggedOut) throw e;
+      throw Object.assign(new Error(L(`Artikel vor dem Schreiben nicht lesbar (${e.message}) — nichts gesendet`, `article not readable before writing (${e.message}) — nothing sent`)), { nothingSent: true });
+    }
+    if (!state) throw Object.assign(new Error(L('Artikel vor dem Schreiben nicht gefunden — nichts gesendet', 'article not found before writing — nothing sent')), { nothingSent: true });
+    const now = parseFloat(state.price.replace(',', '.')) || 0;
+    if (Math.abs(now - u.oldPrice) >= 0.005) throw changedSincePreview(u.oldPrice, now);
+    if (delay) await new Promise(r => setTimeout(r, delay));
+    return withForm(u, state);
+  }
+
+  function fastModeFields(u) {
+    const fields = [];
     const langId = u._fetchedLanguage || '';
     if (!/^[1-9]\d*$/.test(langId)) {
       throw new Error(L('Sprache im Cardmarket-Formular nicht lesbar — Fast Mode übersprungen, Bearbeiten-Fenster übernimmt', 'Language not readable in the Cardmarket form — skipped Fast Mode, the edit dialog takes over'));
@@ -3018,24 +3101,42 @@ async function runBulkUpdate(args) {
     if (!condVal) {
       throw new Error(L('Zustand im Cardmarket-Formular nicht lesbar — Fast Mode übersprungen, Bearbeiten-Fenster übernimmt', 'Condition not readable in the Cardmarket form — skipped Fast Mode, the edit dialog takes over'));
     }
-    fd.append('condition', condVal);
-    fd.append('idLanguage', langId);
+    fields.push(['condition', condVal]);
+    fields.push(['idLanguage', langId]);
     if (!u.applyComments && u.oldComments == null) {
       throw new Error(L('Bisheriger Kommentar nicht lesbar — Fast Mode übersprungen, Bearbeiten-Fenster übernimmt (löscht den Kommentar nicht)', 'Current comment not readable — skipped Fast Mode, the edit dialog takes over (does not delete the comment)'));
     }
-    fd.append('comments', u.applyComments ? (u.newComments || '') : u.oldComments);
-    fd.append('price', u.newPrice.toFixed(2));
+    fields.push(['comments', u.applyComments ? (u.newComments || '') : u.oldComments]);
+    fields.push(['price', u.newPrice.toFixed(2)]);
     const amountVal = String(u._fetchedAmount ?? '').trim();
     if (!amountVal || !/^\d+$/.test(amountVal)) {
       throw new Error(L('Bestandsmenge unbekannt — Fast Mode übersprungen, Bearbeiten-Fenster übernimmt (ändert die Menge nicht)', 'Quantity unknown — skipped Fast Mode, the edit dialog takes over (does not change the quantity)'));
     }
-    fd.append('editAmount', amountVal);
-    const flags = u._fetchedFlags || {};
-    fd.append('isReverseHolo', flags.isReverseHolo ? '1' : '0');
-    Object.keys(flags).forEach(n => {
-      if (n === 'isReverseHolo' || flags[n] == null) return;
-      fd.append(n, flags[n] ? '1' : '0');
+    fields.push(['editAmount', amountVal]);
+    const controls = u._fetchedControls || {};
+    if (controls.isReverseHolo === null || controls.isReverseHolo?.value === '') {
+      throw new Error(L('Reverse Holo im Cardmarket-Formular nicht lesbar — Fast Mode übersprungen, Bearbeiten-Fenster übernimmt', 'Reverse holo not readable in the Cardmarket form — skipped Fast Mode, the edit dialog takes over'));
+    }
+    if (!controls.isReverseHolo && u.reverseHolo) {
+      throw skipRow(L('übersprungen — das Cardmarket-Formular zeigt kein Feld für Reverse Holo, die CSV sagt aber Y. Ohne Fast Mode noch einmal versuchen.', 'skipped — the Cardmarket form has no field for reverse holo, but the CSV says Y. Try again without Fast Mode.'));
+    }
+    fields.push(['isReverseHolo', controls.isReverseHolo ? controls.isReverseHolo.value : '0']);
+    Object.keys(controls).forEach(n => {
+      if (n === 'isReverseHolo' || !controls[n] || controls[n].value === '') return;
+      fields.push([n, controls[n].value]);
     });
+    return fields;
+  }
+
+  async function directUpdate(previewed) {
+    const targetId = previewed.rebindTo || previewed.articleId;
+    const u = await refreshStaleRow(previewed, targetId);
+    const tkn = await resolveCmtkn(targetId);
+    if (!tkn) throw new Error(L('direct: __cmtkn weder auf der Seite noch im Bearbeiten-Fenster gefunden — lade deine Cardmarket-Bestandsseite neu und versuch es noch einmal', 'direct: __cmtkn not found on page or in edit modal — reload your Cardmarket stock page and retry'));
+    const fd = new FormData();
+    fd.append('__cmtkn', tkn);
+    fd.append('idArticle', targetId);
+    for (const [name, value] of fastModeFields(u)) fd.append(name, value);
     const res = await fetch(`/${lang}/${game}/AjaxAction/Article_EditSingleArticle`, {
       method: 'POST',
       credentials: 'include',
@@ -3191,16 +3292,22 @@ async function runBulkUpdate(args) {
     return L('Kommentar steht nach dem Speichern anders bei Cardmarket als in der CSV', 'comment on Cardmarket differs from the CSV after saving');
   };
 
+  const formArticleId = (form) => (form.querySelector('input[name="idArticle"]')?.value || '').trim()
+    || ((form.getAttribute('action') || '').match(/idArticle=(\d+)/) || [])[1]
+    || ((form.getAttribute('id') || '').match(/^Edit\D*(\d+)$/) || [])[1] || '';
+
   const checkDeleted = async (id) => {
-    const res = await fetch(`/${lang}/${game}/Modal/Article_EditArticleModal?showUserOffersRow=1&idArticle=${id}`, { credentials: 'include' });
-    if (res.status === 404) return null;
-    const html = res.ok ? await res.text() : '';
-    if (isLoginPage(html)) throw loggedOutError();
-    if (!res.ok || /Just a moment|Checking your browser|cf-browser-verification|cf-chl/i.test(html)) {
-      throw new Error(L(`Löschen gesendet, Prüfung nicht ladbar (HTTP ${res.status})`, `delete sent, check could not be loaded (HTTP ${res.status})`));
-    }
-    if (parseCurrentPrice(html) != null) throw new Error(L('Löschen gesendet, der Artikel ist aber noch vorhanden', 'delete sent, but the article is still there'));
-    return L('Löschen gesendet, Ergebnis nicht eindeutig', 'delete sent, result unclear');
+    let status = 0, html = '';
+    try {
+      const res = await fetch(`/${lang}/${game}/Modal/Article_EditArticleModal?showUserOffersRow=1&idArticle=${id}`, { credentials: 'include' });
+      status = res.status;
+      if (status === 404) return null;
+      if (res.ok) html = await res.text();
+    } catch {}
+    if (isLoginPage(html)) stopReason = 'loggedOut';
+    const form = new DOMParser().parseFromString(html, 'text/html').querySelector('input[name="price"]')?.closest('form');
+    if (form && formArticleId(form) === String(id)) throw new Error(L('Löschen gesendet, der Artikel ist aber noch vorhanden', 'delete sent, but the article is still there'));
+    return L(`Löschen gesendet, Ergebnis nicht eindeutig (HTTP ${status || '–'})`, `delete sent, result unclear (HTTP ${status || '–'})`);
   };
 
   const parseCurrentPrice = (html) => {
@@ -3293,9 +3400,7 @@ async function runBulkUpdate(args) {
   };
 
   const checkFormArticle = (form, articleId) => {
-    const found = (form.querySelector('input[name="idArticle"]')?.value || '').trim()
-      || ((form.getAttribute('action') || '').match(/idArticle=(\d+)/) || [])[1]
-      || ((form.getAttribute('id') || '').match(/^Edit\D*(\d+)$/) || [])[1] || '';
+    const found = formArticleId(form);
     if (!found) throw new Error(L('Das geöffnete Formular nennt keine Artikelnummer — nichts gespeichert', 'The opened form does not name its article — nothing saved'));
     if (found !== String(articleId)) throw new Error(L(`Das geöffnete Formular gehört zu Artikel ${found} — nichts gespeichert`, `The opened form belongs to article ${found} — nothing saved`));
     if (!form.isConnected) throw new Error(L('Das Formular wurde während des Laufs ersetzt — nichts gespeichert', 'The form was replaced during the run — nothing saved'));
@@ -3317,11 +3422,13 @@ async function runBulkUpdate(args) {
   };
 
   const MAX_FAILS_IN_ROW = 5;
-  let failsInRow = 0, errBefore = 0;
+  let failsInRow = 0, errBefore = 0, doneBefore = 0;
   for (let i = 0; i < updates.length; i++) {
     if (window.__cmUpdateStop) break;
-    failsInRow = err > errBefore ? failsInRow + 1 : 0;
+    if (err > errBefore) failsInRow++;
+    else if (ok + sent > doneBefore) failsInRow = 0;
     errBefore = err;
+    doneBefore = ok + sent;
     if (!stopReason && failsInRow >= MAX_FAILS_IN_ROW) stopReason = 'failures';
     if (stopReason) break;
     processed++;
@@ -3370,7 +3477,14 @@ async function runBulkUpdate(args) {
           if (!probeRes.ok) throw new Error(`fast-dry: HTTP ${probeRes.status}`);
           const html = await probeRes.text();
           if (isLoginPage(html)) throw loggedOutError();
-          if (!/form[^>]*id="Edit/i.test(html)) throw new Error('fast-dry: no edit form');
+          const state = window.__cmReadEditForm(html);
+          if (!state) throw new Error('fast-dry: no edit form');
+          try {
+            fastModeFields(withForm(u, state));
+          } catch (e) {
+            if (e.skip) throw e;
+            directFallbacks.push({ articleId: targetId, msg: e.message });
+          }
           ok++;
           window.__cmUpdateProgress = { phase: 'dry-run-fast', done: i + 1, total, ok, err, sent };
           continue;
@@ -3393,7 +3507,7 @@ async function runBulkUpdate(args) {
           if (delay) await new Promise(r => setTimeout(r, delay));
           continue;
         } catch (directErr) {
-          if (directErr && directErr.loggedOut) throw directErr;
+          if (directErr && (directErr.loggedOut || directErr.skip || directErr.nothingSent)) throw directErr;
           if (directErr && directErr.afterPost) {
             err++;
             errors.push({ articleId: targetId, msg: directErr.message + L(' (POST war abgesetzt — bitte prüfen)', ' (the POST was sent — please check)') });
@@ -3425,6 +3539,7 @@ async function runBulkUpdate(args) {
 
       const priceInput = form.querySelector('input[name="price"]');
       const oldPriceVal = parseFloat((priceInput.value || '0').replace(',', '.')) || 0;
+      if (!fastMode && isStale(u) && Math.abs(oldPriceVal - u.oldPrice) >= 0.005) throw changedSincePreview(u.oldPrice, oldPriceVal);
       const newPriceStr = u.newPrice.toFixed(2);
 
       setStep('setting-price', targetId);
@@ -3502,10 +3617,14 @@ async function runBulkUpdate(args) {
 
       await closeModal();
     } catch (e) {
-      err++;
-      if (e.loggedOut) stopReason = 'loggedOut';
       const errId = u.rebindTo ? `${u.articleId}→${u.rebindTo}` : u.articleId;
-      errors.push({ articleId: errId, msg: e.message });
+      if (e.skip) {
+        skippedRows.push({ articleId: errId, msg: e.message });
+      } else {
+        err++;
+        if (e.loggedOut) stopReason = 'loggedOut';
+        errors.push({ articleId: errId, msg: e.message });
+      }
     }
     try { await closeModal(); } catch {}
 
@@ -3513,7 +3632,7 @@ async function runBulkUpdate(args) {
     if (delay) await new Promise(r => setTimeout(r, delay));
   }
 
-  const finalResult = { ok, err, sent, errors, notes, directFallbacks, stopReason, notProcessed: total - processed, aborted: !!window.__cmUpdateStop };
+  const finalResult = { ok, err, sent, errors, notes, skippedRows, directFallbacks, stopReason, notProcessed: total - processed, aborted: !!window.__cmUpdateStop };
   window.__cmUpdateResult = finalResult;
   return finalResult;
  } catch (topErr) {
