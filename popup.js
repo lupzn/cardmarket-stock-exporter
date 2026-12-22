@@ -1659,9 +1659,12 @@ const updateCommentsEl = document.getElementById('updateComments');
 const fastModeEl = document.getElementById('fastMode');
 const slowModeEl = document.getElementById('slowMode');
 const maxChangePctEl = document.getElementById('maxChangePct');
+const maxDecreasePctEl = document.getElementById('maxDecreasePct');
 const updateDelayEl = document.getElementById('updateDelay');
 
 let parsedUpdates = [];
+let setSkippedRows = 0;
+let dropWaitingAnalysis = null;
 
 const ulog = (msg, cls = '') => {
   const d = document.createElement('div');
@@ -1842,11 +1845,14 @@ function fmtPrice(n) {
 
 btnAnalyze.addEventListener('click', async () => {
  let fetchTimer = null;
+ let confirmBtn = null;
  try {
   updateLogEl.innerHTML = '';
   updatePreviewEl.innerHTML = '';
   btnUpdate.style.display = 'none';
   parsedUpdates = [];
+  setSkippedRows = 0;
+  if (dropWaitingAnalysis) dropWaitingAnalysis();
   const _setFilterContainer = document.getElementById('setFilterContainer');
   const _setFilterList = document.getElementById('setFilterList');
   if (_setFilterContainer) _setFilterContainer.style.display = 'none';
@@ -1913,6 +1919,7 @@ btnAnalyze.addEventListener('click', async () => {
   }
 
   const maxPct = parseFloat(maxChangePctEl.value) || 200;
+  const maxDecreasePct = parseFloat(maxDecreasePctEl.value) || 50;
   const updates = [];
   let skipped = 0, invalid = 0;
 
@@ -2066,29 +2073,32 @@ btnAnalyze.addEventListener('click', async () => {
 
     ulog(tl(`📋 ${userEditedUpdates.length} edits in ${Object.keys(preFetchSetGroups).length} Sets erkannt. Wähle Sets aus + klicke "Fetch + Preview starten".`, `📋 ${userEditedUpdates.length} edits detected across ${Object.keys(preFetchSetGroups).length} sets. Select sets + click "Start fetch + preview".`), 'ok');
 
-    if (!document.getElementById('btnConfirmSets')) {
-      const btnConfirm = document.createElement('button');
-      btnConfirm.id = 'btnConfirmSets';
-      btnConfirm.textContent = '✓ Fetch + Preview starten';
-      btnConfirm.style.cssText = 'background:#2563eb;margin-top:6px';
-      preFetchContainer.appendChild(btnConfirm);
-      await new Promise(resolve => {
-        btnConfirm.addEventListener('click', () => {
-          btnConfirm.disabled = true;
-          btnConfirm.textContent = tl('Fetch läuft…', 'Fetching…');
-          resolve();
-        }, { once: true });
-      });
-      const selectedPre = new Set([...preFetchList.querySelectorAll('input[type="checkbox"]:checked')].map(cb => cb.getAttribute('data-set')));
-      for (const u of updates) {
-        if (u.userEdited && u._expansion && !selectedPre.has(u._expansion)) {
-          u.userEdited = false;
-          u._setFilterSkipped = true;
-        }
+    if (dropWaitingAnalysis) dropWaitingAnalysis();
+    const btnConfirm = document.createElement('button');
+    btnConfirm.id = 'btnConfirmSets';
+    btnConfirm.textContent = tl('✓ Fetch + Preview starten', '✓ Start fetch + preview');
+    btnConfirm.style.cssText = 'background:#2563eb;margin-top:6px';
+    preFetchContainer.appendChild(btnConfirm);
+    const confirmed = await new Promise(resolve => {
+      dropWaitingAnalysis = () => { dropWaitingAnalysis = null; btnConfirm.remove(); resolve(false); };
+      btnConfirm.addEventListener('click', () => {
+        btnConfirm.disabled = true;
+        btnConfirm.textContent = tl('Fetch läuft…', 'Fetching…');
+        dropWaitingAnalysis = null;
+        resolve(true);
+      }, { once: true });
+    });
+    if (!confirmed) return;
+    confirmBtn = btnConfirm;
+    const selectedPre = new Set([...preFetchList.querySelectorAll('input[type="checkbox"]:checked')].map(cb => cb.getAttribute('data-set')));
+    for (const u of updates) {
+      if (u.userEdited && u._expansion && !selectedPre.has(u._expansion)) {
+        u.userEdited = false;
+        u._setFilterSkipped = true;
       }
-      const skipped = updates.filter(u => u._setFilterSkipped).length;
-      ulog(tl(`Set-Filter: ${selectedPre.size}/${Object.keys(preFetchSetGroups).length} Sets gewählt. ${userEditedUpdates.length - skipped} Items werden gefetched (${skipped} sets-skipped).`, `Set filter: ${selectedPre.size}/${Object.keys(preFetchSetGroups).length} sets selected. ${userEditedUpdates.length - skipped} items will be fetched (${skipped} sets skipped).`), 'ok');
     }
+    setSkippedRows = updates.filter(u => u._setFilterSkipped).length;
+    ulog(tl(`Set-Filter: ${selectedPre.size}/${Object.keys(preFetchSetGroups).length} Sets gewählt. ${userEditedUpdates.length - setSkippedRows} Items werden gefetched (${setSkippedRows} sets-skipped).`, `Set filter: ${selectedPre.size}/${Object.keys(preFetchSetGroups).length} sets selected. ${userEditedUpdates.length - setSkippedRows} items will be fetched (${setSkippedRows} sets skipped).`), 'ok');
   }
 
   const itemsToFetch = updates.filter(u => u.userEdited);
@@ -2510,7 +2520,7 @@ btnAnalyze.addEventListener('click', async () => {
       preview.push(u);
       continue;
     }
-    if (priceChanged && pct > maxPct) {
+    if (priceChanged && (pct > maxPct || (diff < 0 && pct > maxDecreasePct))) {
       u.status = `cap ${pct.toFixed(0)}%`;
       preview.push(u);
       continue;
@@ -2638,7 +2648,7 @@ btnAnalyze.addEventListener('click', async () => {
       rebound.map(u => `${(u.name || u.articleId).slice(0, 40)}: ${u.articleId} → ${u.rebindTo}`)) + html;
   }
   if (capped.length > 0) {
-    html = `<div class="warn">⚠ ${capped.length} Artikel übersteigen Max-Änderung (${maxPct}%) — werden übersprungen. Cap erhöhen falls gewollt.</div>` + html;
+    html = `<div class="warn">⚠ ${tl(`${capped.length} Artikel übersteigen eine Preisgrenze (Änderung höchstens ${maxPct}%, Senkung höchstens ${maxDecreasePct}%) und werden übersprungen. Grenze erhöhen, falls gewollt.`, `${capped.length} articles exceed a price limit (change at most ${maxPct}%, decrease at most ${maxDecreasePct}%) and are skipped. Raise the limit if this is intended.`)}</div>` + html;
   }
   if (notFoundFinal.length > 0) {
     html = `<div class="warn">⚠ ${notFoundFinal.length} ArticleIDs nicht gefunden auf Cardmarket (verkauft/gelöscht/idProduct fehlt)</div>` + html;
@@ -2666,7 +2676,7 @@ btnAnalyze.addEventListener('click', async () => {
     const reasons = [];
     if (skipped > 0) reasons.push(tl(`${skipped} unverändert (Werte in CSV identisch zu Cardmarket)`, `${skipped} unchanged (CSV values identical to Cardmarket)`));
     if (notFoundFinal.length > 0) reasons.push(tl(`${notFoundFinal.length} nicht gefunden`, `${notFoundFinal.length} not found`));
-    if (capped.length > 0) reasons.push(tl(`${capped.length} über Max-Änderung-% Cap`, `${capped.length} above the max change % cap`));
+    if (capped.length > 0) reasons.push(tl(`${capped.length} über einer Preisgrenze`, `${capped.length} above a price limit`));
     if (differing.length > 0) reasons.push(tl(`${differing.length} mit abweichenden Merkmalen`, `${differing.length} with differing attributes`));
     if (unreadable.length > 0) reasons.push(tl(`${unreadable.length} mit unlesbarem Preis`, `${unreadable.length} with an unreadable price`));
     const reasonStr = reasons.length ? ` (${reasons.join(', ')})` : '';
@@ -2681,6 +2691,7 @@ btnAnalyze.addEventListener('click', async () => {
   ulog('Stack-Snippet: ' + ((topErr?.stack || '').slice(0, 300)), 'err');
   ulog(tl('Bitte F12 Console-Tab prüfen für Details. Cardmarket-Tab refreshen + retry.', 'Check the F12 Console tab for details. Refresh the Cardmarket tab + retry.'), 'err');
  } finally {
+  if (confirmBtn) confirmBtn.remove();
   if (fetchTimer) {
     clearInterval(fetchTimer);
     fetchTimer = null;
@@ -2716,6 +2727,7 @@ function updateBulkCountFromSetFilter() {
   btnUpdate.textContent = t('btn_confirm_update', [filtered.length]);
   btnUpdate.style.display = filtered.length > 0 ? 'block' : 'none';
 }
+document.getElementById('setFilterList')?.addEventListener('change', updateBulkCountFromSetFilter);
 document.getElementById('setFilterAll')?.addEventListener('click', (e) => {
   e.preventDefault();
   document.querySelectorAll('#setFilterList input[type="checkbox"]').forEach(cb => cb.checked = true);
@@ -2844,6 +2856,10 @@ btnUpdate.addEventListener('click', async () => {
     const sent = result.sent || 0;
     ulog(tl(`${isDry ? 'DRY-RUN' : 'UPDATE'} fertig: ${result.ok || 0} OK, ${result.err || 0} Fehler${sent ? `, ${sent} gesendet, ungeprüft` : ''}`,
             `${isDry ? 'DRY-RUN' : 'UPDATE'} done: ${result.ok || 0} OK, ${result.err || 0} errors${sent ? `, ${sent} sent, not verified` : ''}`), result.err || result.stopReason ? 'err' : 'ok');
+    const leftOut = setSkippedRows + parsedUpdates.length - filteredUpdates.length;
+    if (leftOut > 0) {
+      ulog(tl(`ℹ ${leftOut} Zeilen wegen der Set-Auswahl ausgelassen.`, `ℹ ${leftOut} rows left out because of the set selection.`));
+    }
     if (sent && !verify) {
       ulog(tl('ℹ Ungeprüft heißt: abgeschickt, aber nicht nachgelesen. Mit "Verify nach Update" liest das Tool jede Zeile nach.',
               'ℹ Not verified means: submitted, but not read back. With "Verify after update" the tool reads every row back.'));

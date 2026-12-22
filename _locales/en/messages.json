@@ -158,6 +158,9 @@
   "label_max_change_pct": {
     "message": "Max price change (%)"
   },
+  "label_max_decrease_pct": {
+    "message": "Max price decrease (%)"
+  },
   "label_update_delay": {
     "message": "Delay per update (ms)"
   },
