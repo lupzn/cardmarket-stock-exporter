@@ -347,7 +347,7 @@ function exportGaps(result) {
   if (result.error) gaps.push(tl(`Der Export brach mit einem Fehler ab: ${result.error}`, `The export stopped with an error: ${result.error}`));
   if (result.aborted) gaps.push(tl('Der Export wurde abgebrochen, alles danach fehlt.', 'The export was aborted, everything after that point is missing.'));
   if (k.failed.length) {
-    const scopes = list(k.failed.map(e => e.label + (e.expected > 0 ? ` ${e.observed}/${e.expected}` : '')));
+    const scopes = list(k.failed.map(e => e.label + (e.observed < e.expected ? ` ${e.observed}/${e.expected}` : '')));
     gaps.push(tl(`${k.failed.length} Bereich(e) fehlgeschlagen: ${scopes}`, `${k.failed.length} scope(s) failed: ${scopes}`));
   }
   if (k.limited.length) gaps.push(tl(`Seitenlimit erreicht, weitere Seiten fehlen: ${list(k.limited)}`, `Page limit reached, further pages are missing: ${list(k.limited)}`));
@@ -1726,7 +1726,7 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
       if (!s) continue;
       e.expected = s.covered ? expExpected[s.idExpansion].labelCount : s.expected;
       e.observed = s.covered ? expObserved[s.idExpansion] || 0 : s.observed;
-      e.recovered = e.expected > 0 && e.observed >= e.expected;
+      e.recovered = s.covered && e.expected > 0 && e.observed >= e.expected;
     }
     const failures = scopeErrors.filter(e => !e.noted || (!e.recovered && !scopeErrors.some(x => !x.noted && x.label === e.label)));
 
@@ -2848,6 +2848,7 @@ btnAbortUpdate.addEventListener('click', async () => {
 
 function runSummary(result) {
   const name = result.dryRun ? 'DRY-RUN' : 'UPDATE';
+  if (result.notStarted) return t('log_run_not_started', [name]);
   const sent = result.sent || 0;
   const skippedCount = (result.skippedRows || []).length;
   return tl(`${name} fertig: ${result.ok || 0} OK, ${result.err || 0} Fehler${sent ? `, ${sent} gesendet, ungeprüft` : ''}${skippedCount ? `, ${skippedCount} übersprungen` : ''}`,
@@ -3071,7 +3072,7 @@ async function runBulkUpdate(args) {
  try {
   const { updates, dryRun, delay, verify, fastMode, en } = args || {};
   const L = (de, english) => (en ? english : de);
-  if (!Array.isArray(updates)) return { ok: 0, err: 0, errors: [{ articleId: '?', msg: 'no updates passed' }], aborted: false };
+  if (!Array.isArray(updates)) return { dryRun, notStarted: true, ok: 0, err: 0, errors: [{ articleId: '?', msg: 'no updates passed' }], aborted: false };
   let ok = 0, err = 0, sent = 0;
   let processed = 0, stopReason = '';
   const errors = [];
@@ -3279,7 +3280,7 @@ async function runBulkUpdate(args) {
 
   const modalContainer = document.getElementById('modal');
   if (!modalContainer && !fastMode) {
-    return { ok: 0, err: 1, errors: [{ articleId: 'INIT', msg: '#modal element not found on page. Open a Cardmarket page (e.g. Stock/Offers) first.' }], aborted: false };
+    return { dryRun, notStarted: true, ok: 0, err: 1, errors: [{ articleId: 'INIT', msg: '#modal element not found on page. Open a Cardmarket page (e.g. Stock/Offers) first.' }], aborted: false };
   }
 
   if (!window.__cmFetchWrapped) {
@@ -3687,7 +3688,7 @@ async function runBulkUpdate(args) {
   return finalResult;
  } catch (topErr) {
   console.error('[CM-Update] Top-level error:', topErr);
-  const errResult = { ok: 0, err: 1, errors: [{ articleId: 'TOP', msg: topErr.message + ' | ' + (topErr.stack || '').slice(0, 300) }], aborted: false };
+  const errResult = { dryRun: !!args?.dryRun, ok: 0, err: 1, errors: [{ articleId: 'TOP', msg: topErr.message + ' | ' + (topErr.stack || '').slice(0, 300) }], aborted: false };
   window.__cmUpdateResult = errResult;
   return errResult;
  } finally {

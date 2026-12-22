@@ -391,6 +391,14 @@
       }
     }
   },
+  "log_run_not_started": {
+    "message": "$NAME$ nicht gestartet, an Cardmarket wurde nichts gesendet.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
   "progress_starting": {
     "message": "Starte..."
   },
