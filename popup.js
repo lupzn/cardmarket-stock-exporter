@@ -316,29 +316,44 @@ if (btnExportSets) btnExportSets.addEventListener('click', () => {
 
 const STOCK_MISS_MIN = 3;
 const STOCK_MISS_SHARE = 0.0005;
-function soldDuringExport(result) {
+function checkStock(result) {
   const c = result.completeness;
-  return c && c.missingTotal > 0 && c.missingTotal <= Math.max(STOCK_MISS_MIN, Math.round(c.expectedTotal * STOCK_MISS_SHARE)) ? c.missingTotal : 0;
+  const open = (result.scopeCounts || []).filter(s => !s.covered);
+  const counted = open.filter(s => s.expected > 0);
+  const short = [
+    ...(c ? c.shortfalls : []),
+    ...counted.filter(s => s.observed < s.expected).map(s => ({ name: s.label, expected: s.expected, observed: s.observed, missing: s.expected - s.observed })),
+  ];
+  const expected = (c ? c.expectedTotal : 0) + counted.reduce((n, s) => n + s.expected, 0);
+  const missing = short.reduce((n, s) => n + s.missing, 0);
+  const failed = (result.scopeErrors || []).filter(e => !e.recovered);
+  const limited = result.recoveryStats?.pageLimited || [];
+  const cutShort = !!result.error || !!result.aborted || failed.length > 0 || limited.length > 0;
+  const tolerated = missing <= Math.max(STOCK_MISS_MIN, Math.round(expected * STOCK_MISS_SHARE));
+  const cards = c && c.checkedExpansions > 0, offers = counted.length > 0;
+  return {
+    short, expected, missing, failed, limited,
+    sold: missing > 0 && tolerated && !cutShort,
+    unchecked: open.filter(s => !(s.expected > 0) && s.observed > 0).map(s => s.label),
+    unit: cards && offers ? tl('Karten und Angebote', 'cards and offers') : offers ? tl('Angebote', 'offers') : tl('Karten', 'cards'),
+    unitOf: cards && offers ? tl('Karten und Angeboten', 'cards and offers') : offers ? tl('Angeboten', 'offers') : tl('Karten', 'cards'),
+  };
 }
 
 function exportGaps(result) {
   const gaps = [];
   const list = (items) => items.slice(0, 15).join(', ') + (items.length > 15 ? ` … +${items.length - 15}` : '');
-  const errors = result.scopeErrors || [];
-  const c = result.completeness;
+  const k = checkStock(result);
   if (result.error) gaps.push(tl(`Der Export brach mit einem Fehler ab: ${result.error}`, `The export stopped with an error: ${result.error}`));
   if (result.aborted) gaps.push(tl('Der Export wurde abgebrochen, alles danach fehlt.', 'The export was aborted, everything after that point is missing.'));
-  if (errors.length) gaps.push(tl(`${errors.length} Bereich(e) fehlgeschlagen: ${list(errors.map(e => e.label))}`, `${errors.length} scope(s) failed: ${list(errors.map(e => e.label))}`));
-  const unresolved = result.recoveryStats?.unresolved || [];
-  if (unresolved.length) {
-    const scopes = list(unresolved.map(s => `${s.label} ${s.observed}/${s.expected}`));
-    gaps.push(tl(`${unresolved.length} Bereich(e) unvollständig: ${scopes}`, `${unresolved.length} scope(s) incomplete: ${scopes}`));
+  if (k.failed.length) {
+    const scopes = list(k.failed.map(e => e.label + (e.expected > 0 ? ` ${e.observed}/${e.expected}` : '')));
+    gaps.push(tl(`${k.failed.length} Bereich(e) fehlgeschlagen: ${scopes}`, `${k.failed.length} scope(s) failed: ${scopes}`));
   }
-  const cut = result.recoveryStats?.pageLimited || [];
-  if (cut.length) gaps.push(tl(`Seitenlimit erreicht, weitere Seiten fehlen: ${list(cut)}`, `Page limit reached, further pages are missing: ${list(cut)}`));
-  if (c && c.missingTotal > 0 && !soldDuringExport(result)) {
-    const sets = list(c.shortfalls.map(s => `${s.name} ${s.observed}/${s.expected}`));
-    gaps.push(tl(`${c.missingTotal} von ${c.expectedTotal} Karten fehlen: ${sets}`, `${c.missingTotal} of ${c.expectedTotal} cards are missing: ${sets}`));
+  if (k.limited.length) gaps.push(tl(`Seitenlimit erreicht, weitere Seiten fehlen: ${list(k.limited)}`, `Page limit reached, further pages are missing: ${list(k.limited)}`));
+  if (k.missing > 0 && !k.sold && !k.limited.length && !result.aborted && !result.error) {
+    const sets = list(k.short.map(s => `${s.name} ${s.observed}/${s.expected}`));
+    gaps.push(tl(`${k.missing} von ${k.expected} ${k.unitOf} fehlen: ${sets}`, `${k.missing} of ${k.expected} ${k.unitOf} are missing: ${sets}`));
   }
   return gaps;
 }
@@ -423,12 +438,13 @@ async function runExport(maxPages, opts = {}) {
         `⚠ Saving a partial export anyway: ${result.rows.length} rows collected before the error. Do NOT treat this as your complete stock.`
       ), 'err');
     }
-    if (result.scopeErrors && result.scopeErrors.length) {
+    const failedScopes = (result.scopeErrors || []).filter(se => !se.recovered);
+    if (failedScopes.length) {
       log(tl(
-        `⚠ ${result.scopeErrors.length} Bereich(e) fehlgeschlagen — der Export ist unvollständig:`,
-        `⚠ ${result.scopeErrors.length} scope(s) failed — this export is incomplete:`
+        `⚠ ${failedScopes.length} Bereich(e) fehlgeschlagen — der Export ist unvollständig:`,
+        `⚠ ${failedScopes.length} scope(s) failed — this export is incomplete:`
       ), 'err');
-      result.scopeErrors.slice(0, 10).forEach(se => log(`  ${se.label}: ${se.msg}`, 'err'));
+      failedScopes.slice(0, 10).forEach(se => log(`  ${se.label}: ${se.msg}`, 'err'));
     }
     log(t('log_pages_scanned', [result.pagesScanned]), 'ok');
     if (result.detectedTotalPages) log(t('log_pagination_widget', [result.detectedTotalPages]));
@@ -442,51 +458,40 @@ async function runExport(maxPages, opts = {}) {
         ),
         rs.recovered > 0 ? 'ok' : ''
       );
-      if (rs.unresolved && rs.unresolved.length) {
-        log(
-          tl(
-            `⚠ ${rs.unresolved.length} Scope(s) bleiben nach Recovery unvollständig.`,
-            `⚠ ${rs.unresolved.length} scope(s) are still incomplete after recovery.`
-          ),
-          'err'
-        );
-        rs.unresolved.slice(0, 10).forEach(u => {
-          log(`  ${u.label}: ${u.observed}/${u.expected} (${u.missing} missing)`, 'err');
-        });
-      }
     }
-    if (result.completeness && !result.aborted) {
+    const stock = checkStock(result);
+    if (!result.aborted && !result.error && !stock.limited.length) {
       const c = result.completeness;
-      const soldCards = soldDuringExport(result);
-      if (soldCards) {
+      if (stock.sold) {
         log(tl(
-          `ℹ ${soldCards} Karten fehlten beim Abgleich, vermutlich während des Exports verkauft.`,
-          `ℹ ${soldCards} cards were missing in the stock check, probably sold during the export.`
+          `ℹ ${stock.missing} ${stock.unit} fehlten beim Abgleich, vermutlich während des Exports verkauft.`,
+          `ℹ ${stock.missing} ${stock.unit} were missing in the stock check, probably sold during the export.`
         ));
-        c.shortfalls.slice(0, 15).forEach(s => log(`  ${s.name}: ${s.observed}/${s.expected} (${s.missing})`));
-      } else if (c.missingTotal > 0) {
+        stock.short.slice(0, 15).forEach(s => log(`  ${s.name}: ${s.observed}/${s.expected} (${s.missing})`));
+      } else if (stock.missing > 0) {
         log(tl(
-          `⚠ Bestands-Abgleich: ${c.observedTotal}/${c.expectedTotal} Karten exportiert — ${c.missingTotal} fehlen trotz Nachladen.`,
-          `⚠ Stock check: exported ${c.observedTotal}/${c.expectedTotal} cards — ${c.missingTotal} still missing after recovery.`
+          `⚠ Bestands-Abgleich: ${stock.expected - stock.missing}/${stock.expected} ${stock.unit} exportiert — ${stock.missing} fehlen trotz Nachladen.`,
+          `⚠ Stock check: exported ${stock.expected - stock.missing}/${stock.expected} ${stock.unit} — ${stock.missing} still missing after recovery.`
         ), 'err');
-        c.shortfalls.slice(0, 15).forEach(s => log(`  ${s.name}: ${s.observed}/${s.expected} (${s.missing})`, 'err'));
-      } else if (c.checkedExpansions > 0) {
+        stock.short.slice(0, 15).forEach(s => log(`  ${s.name}: ${s.observed}/${s.expected} (${s.missing})`, 'err'));
+      } else if (c && c.checkedExpansions > 0) {
         log(tl(
           `✓ Bestands-Abgleich: alle ${c.expectedTotal} Karten aus ${c.checkedExpansions} Sets vollständig exportiert.`,
           `✓ Stock check: all ${c.expectedTotal} cards across ${c.checkedExpansions} sets exported completely.`
         ), 'ok');
       }
-      if (c.recovered > 0) {
+      if (c && c.recovered > 0) {
         log(tl(
           `↻ ${c.recovered} Set(s) per Nachladen vervollständigt.`,
           `↻ Recovered ${c.recovered} set(s) via completeness re-scan.`
         ), 'ok');
       }
-      if (c.uncountedExpansions > 0) {
+      if (stock.unchecked.length > 0) {
+        const names = stock.unchecked.slice(0, 15).join(', ') + (stock.unchecked.length > 15 ? ` … +${stock.unchecked.length - 15}` : '');
         log(tl(
-          `ℹ ${c.uncountedExpansions} Set(s) ohne Cardmarket-Zählwert — nicht geprüft.`,
-          `ℹ ${c.uncountedExpansions} set(s) had no Cardmarket count — not verified.`
-        ), '');
+          `⚠ Vollständigkeit konnte nicht geprüft werden, Cardmarket nannte keine Trefferzahl für: ${names}`,
+          `⚠ Completeness could not be checked, Cardmarket gave no result count for: ${names}`
+        ), 'err');
       }
     }
     const emptyAmount = result.rows.filter(r => !(r.amountDisplay || r.amount)).length;
@@ -1059,6 +1064,11 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
     if (/User_Login|name=["']userPassword["']/i.test(html) && /type=["']password["']/i.test(html)) throw new Error(en ? 'login page instead of your stock' : 'Anmeldeseite statt Bestand');
   };
   const scopeErrors = [];
+  const scopeCounts = [];
+  let currentScope = '';
+  const noteFailure = (msg) => {
+    if (!scopeErrors.some(e => e.label === currentScope)) scopeErrors.push({ label: currentScope, msg, noted: true });
+  };
   let pagesScanned = 0;
   let debugSnippet = '';
   let detectedTotalPages = null;
@@ -1211,7 +1221,11 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
           rowEls = retryDoc.querySelectorAll('[id^="articleRow"].article-row, .article-row');
           if (rowEls.length > 0) {
             console.log(`[CM] ${label} page ${page} retry recovered ${rowEls.length} rows`);
+          } else {
+            refuseBlockedPage(retryHtml);
           }
+        } else {
+          noteFailure(`HTTP ${retryRes.status}`);
         }
       }
 
@@ -1224,7 +1238,8 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
           await sleep(3000);
           const { res: p1res } = await fetchPage(1, filter, sortOverride);
           if (p1res.ok) {
-            const p1doc = new DOMParser().parseFromString(await p1res.text(), 'text/html');
+            const p1html = await p1res.text();
+            const p1doc = new DOMParser().parseFromString(p1html, 'text/html');
             rowEls = p1doc.querySelectorAll('[id^="articleRow"].article-row, .article-row');
             if (rowEls.length) {
               console.log(`[CM] ${label} page 1 retry recovered ${rowEls.length} rows`);
@@ -1236,7 +1251,11 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
               });
               totalPagesSeen = maxP || 1;
               if (!filter.idExpansion) detectedTotalPages = maxP || detectedTotalPages;
+            } else {
+              refuseBlockedPage(p1html);
             }
+          } else {
+            noteFailure(`HTTP ${p1res.status}`);
           }
           if (!rowEls.length) {
             if (!debugSnippet) debugSnippet = (doc.querySelector('.table-body')?.outerHTML || doc.body?.innerHTML || html).slice(0, 2000);
@@ -1383,7 +1402,6 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
       console.warn(`[CM] ${label}: still missing ${remaining} listing(s) after price_desc recovery.`);
       recoveryStats.unresolved.push({
         label,
-        idExpansion: filter.idExpansion || null,
         expected,
         observed: combinedObserved,
         missing: remaining,
@@ -1480,19 +1498,24 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
   };
 
   const scrapeWithCascade = async (baseFilter, label, expIdx, expTotal, expName, force = false) => {
-    let baseAdded = 0;
+    const count = { label: label.replace(/^\d+\/\d+ /, '').replace(/ ⟳$/, ''), idExpansion: baseFilter.idExpansion || null, expected: null, observed: 0 };
     const rowsBefore = rows.length;
-    const gapsBefore = recoveryStats.unresolved.length;
-    let baseExpected = null;
-    const settle = (added) => {
-      if (baseExpected != null && rows.length - rowsBefore >= baseExpected) recoveryStats.unresolved.length = gapsBefore;
-      return added;
-    };
+    currentScope = count.label;
+    try {
+      return await cascadeScope(baseFilter, label, expIdx, expTotal, expName, force, count);
+    } finally {
+      count.observed = rows.length - rowsBefore;
+      if (!force) scopeCounts.push(count);
+    }
+  };
+
+  const cascadeScope = async (baseFilter, label, expIdx, expTotal, expName, force, count) => {
+    let baseAdded = 0;
     if (!force) {
       const r1 = await scrapeScope(baseFilter, label, expIdx, expTotal, expName);
+      count.expected = r1.expectedListings;
       if (!r1.capSuspect) return r1.added;
       baseAdded = r1.added;
-      baseExpected = r1.expectedListings;
     }
 
     if (!baseFilter.idLanguage) {
@@ -1510,12 +1533,12 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
         }
         if (delay) await sleep(delay);
       }
-      return settle(totalAdded);
+      return totalAdded;
     }
 
     console.warn(`[CM] ${label} cap/gap-suspect bei gesetzter Sprache — teile nach Rarity/Varianten...`);
     writeProgress({ lastErr: `${label}: cap/gap suspect, split by rarity/variant` });
-    return settle(baseAdded + await cascadeRarityAndVariants(baseFilter, label, expIdx, expTotal, expName));
+    return baseAdded + await cascadeRarityAndVariants(baseFilter, label, expIdx, expTotal, expName);
   };
 
   const extractExpansionIds = async () => {
@@ -1665,6 +1688,7 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
         } catch (e) {
           if (e.message === 'Abgebrochen') break;
           console.error(`[CM] completeness re-scan ${sf.id} (${sf.name}) failed:`, e);
+          noteFailure(e.message);
         }
         let addedCards = 0;
         for (let k = beforeLen; k < rows.length; k++) addedCards += (parseInt(rows[k].amountDisplay || rows[k].amount, 10) || 0);
@@ -1683,10 +1707,6 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
           observedTotal += obs;
           if (obs < labelCount) stillShort.push({ name, expected: labelCount, observed: obs, missing: labelCount - obs });
         }
-        recoveryStats.unresolved = recoveryStats.unresolved.filter(s => {
-          const count = s.idExpansion ? expExpected[s.idExpansion]?.labelCount : null;
-          return count == null || (expObserved[s.idExpansion] || 0) < count;
-        });
         stillShort.sort((a, b) => b.missing - a.missing);
         completeness = {
           expectedTotal,
@@ -1700,8 +1720,18 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
       }
     }
 
+    for (const s of scopeCounts) s.covered = !!completeness && expExpected[s.idExpansion]?.labelCount != null;
+    for (const e of scopeErrors) {
+      const s = scopeCounts.find(x => x.label === e.label);
+      if (!s) continue;
+      e.expected = s.covered ? expExpected[s.idExpansion].labelCount : s.expected;
+      e.observed = s.covered ? expObserved[s.idExpansion] || 0 : s.observed;
+      e.recovered = e.expected > 0 && e.observed >= e.expected;
+    }
+    const failures = scopeErrors.filter(e => !e.noted || (!e.recovered && !scopeErrors.some(x => !x.noted && x.label === e.label)));
+
     writeProgress({ status: 'done' });
-    return { rows, pagesScanned, debugSnippet, detectedTotalPages, recoveryStats, completeness, scopeErrors, aborted: !!window.__cmExportStop };
+    return { rows, pagesScanned, debugSnippet, detectedTotalPages, recoveryStats, completeness, scopeErrors: failures, scopeCounts, aborted: !!window.__cmExportStop };
   } catch (e) {
     writeProgress({ status: 'error', lastErr: e.message });
     return { error: e.message, rows, pagesScanned, debugSnippet, detectedTotalPages, recoveryStats, completeness: null, scopeErrors, aborted: !!window.__cmExportStop };
