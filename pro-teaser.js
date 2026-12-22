@@ -51,7 +51,7 @@
   const panel = node('div', 'pro-tease-panel');
   panel.id = 'proTeasePanel';
   btn.setAttribute('aria-controls', panel.id);
-  panel.append(node('p', '', 'tease_panel_1'), node('p', '', 'tease_panel_2'), infoLink('tease_more'));
+  panel.append(node('p', '', 'tease_panel_1'), node('p', '', 'tease_panel_more'), node('p', '', 'tease_panel_2'), infoLink('tease_more'));
   topbar.after(panel);
 
   btn.addEventListener('click', () => {

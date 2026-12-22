@@ -603,16 +603,19 @@
     "message": "Pick List"
   },
   "tease_panel_1": {
-    "message": "Die Pick List holt deine bezahlten Cardmarket-Bestellungen und sortiert die Karten nach Set, Name oder Beschreibung, zum Abhaken oder Ausdrucken."
+    "message": "Die Pick List holt deine bezahlten Cardmarket-Bestellungen und sortiert die Karten nach Set, Name oder Beschreibung, zum Abhaken oder Ausdrucken. Mit Pick by Phone koppelst du dein Handy per QR-Code und hakst dort ab."
+  },
+  "tease_panel_more": {
+    "message": "Außerdem siehst du den Wertverlauf deines Bestands und eine Verkaufsstatistik mit Jahresexport."
   },
   "tease_panel_2": {
-    "message": "Sie steckt in Stock Exporter Pro, einer eigenen Erweiterung von mir. 14 Tage kostenlos, danach 4,99 € im Monat."
+    "message": "Das alles steckt in Stock Exporter Pro, einer eigenen Erweiterung von mir. 14 Tage kostenlos, danach 4,99 € im Monat."
   },
   "tease_more": {
     "message": "Mehr zu Stock Exporter Pro"
   },
   "tease_line": {
-    "message": "Viele Bestellungen zu packen? Stock Exporter Pro macht daraus eine Pick List, sortiert nach Set oder Beschreibung."
+    "message": "Viele Bestellungen? Stock Exporter Pro macht daraus eine Pick List und kann noch mehr."
   },
   "tease_line_link": {
     "message": "Ansehen"
