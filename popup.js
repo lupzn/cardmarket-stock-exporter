@@ -2733,11 +2733,22 @@ btnUpdate.addEventListener('click', async () => {
     btnUpdate.disabled = false; btnAnalyze.disabled = false; btnAbortUpdate.style.display = 'none';
     return;
   }
-  await chrome.scripting.executeScript({
+  const refuseSecondRun = () => ulog(tl('In diesem Tab läuft schon ein Update. Warte, bis es fertig ist, oder brich es dort ab, wo du es gestartet hast.',
+    'An update is already running in this tab. Wait until it is done, or abort it where you started it.'), 'err');
+  const [{ result: running }] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     world: 'MAIN',
-    func: () => { window.__cmUpdateStop = false; window.__cmUpdateProgress = null; window.__cmUpdateResult = null; },
+    func: () => {
+      if (window.__cmUpdateRunning) return true;
+      window.__cmUpdateStop = false; window.__cmUpdateProgress = null; window.__cmUpdateResult = null;
+      return false;
+    },
   });
+  if (running) {
+    refuseSecondRun();
+    btnUpdate.disabled = false; btnAnalyze.disabled = false; btnAbortUpdate.style.display = 'none'; updateProgressEl.style.display = 'none';
+    return;
+  }
 
   const pollTimer = setInterval(async () => {
     try {
@@ -2765,6 +2776,7 @@ btnUpdate.addEventListener('click', async () => {
     });
     clearInterval(pollTimer);
     let result = scriptResult?.[0]?.result;
+    if (result?.busy) { refuseSecondRun(); return; }
     if (!result) {
       ulog(tl('Script result null - probiere Recovery via window.__cmUpdateResult...', 'Script result null - trying recovery via window.__cmUpdateResult...'), 'err');
       try {
@@ -2814,6 +2826,8 @@ btnUpdate.addEventListener('click', async () => {
 });
 
 async function runBulkUpdate(args) {
+ if (window.__cmUpdateRunning) return { busy: true, ok: 0, err: 0, errors: [], aborted: false };
+ window.__cmUpdateRunning = true;
  try {
   const { updates, dryRun, delay, verify, fastMode, en } = args || {};
   const L = (de, english) => (en ? english : de);
@@ -3103,6 +3117,15 @@ async function runBulkUpdate(args) {
     return form;
   };
 
+  const checkFormArticle = (form, articleId) => {
+    const found = (form.querySelector('input[name="idArticle"]')?.value || '').trim()
+      || ((form.getAttribute('action') || '').match(/idArticle=(\d+)/) || [])[1]
+      || ((form.getAttribute('id') || '').match(/^Edit\D*(\d+)$/) || [])[1] || '';
+    if (!found) throw new Error(L('Das geöffnete Formular nennt keine Artikelnummer — nichts gespeichert', 'The opened form does not name its article — nothing saved'));
+    if (found !== String(articleId)) throw new Error(L(`Das geöffnete Formular gehört zu Artikel ${found} — nichts gespeichert`, `The opened form belongs to article ${found} — nothing saved`));
+    if (!form.isConnected) throw new Error(L('Das Formular wurde während des Laufs ersetzt — nichts gespeichert', 'The form was replaced during the run — nothing saved'));
+  };
+
   const closeModal = async () => {
     const closeBtn = modalContainer.querySelector('.btn-close, [data-bs-dismiss="modal"]');
     if (closeBtn) closeBtn.click();
@@ -3169,6 +3192,7 @@ async function runBulkUpdate(args) {
         }
         const form = await openModalAndGetForm(targetId);
         if (!form) throw new Error('modal did not load (dry-run check)');
+        checkFormArticle(form, targetId);
         await closeModal();
         ok++;
         window.__cmUpdateProgress = { phase: 'dry-run', done: i + 1, total, ok, err };
@@ -3212,6 +3236,7 @@ async function runBulkUpdate(args) {
       setStep('form-loaded', targetId);
 
       await new Promise(r => setTimeout(r, 150));
+      checkFormArticle(form, targetId);
 
       const priceInput = form.querySelector('input[name="price"]');
       const oldPriceVal = parseFloat((priceInput.value || '0').replace(',', '.')) || 0;
@@ -3308,6 +3333,8 @@ async function runBulkUpdate(args) {
   const errResult = { ok: 0, err: 1, errors: [{ articleId: 'TOP', msg: topErr.message + ' | ' + (topErr.stack || '').slice(0, 300) }], aborted: false };
   window.__cmUpdateResult = errResult;
   return errResult;
+ } finally {
+  window.__cmUpdateRunning = false;
  }
 }
 
