@@ -1779,6 +1779,21 @@ function parsePrice(s) {
   const n = parseFloat(ganz + (bruch ? '.' + bruch : ''));
   return Number.isFinite(n) ? n : 0;
 }
+function parsePriceCell(s) {
+  const m = String(s ?? '').trim().match(/^(?:€\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*€?)$/);
+  return m ? parseFloat((m[1] || m[2]).replace(',', '.')) : null;
+}
+function parseExportedPrice(s) {
+  const cell = String(s ?? '').trim();
+  const n = parsePriceCell(cell);
+  if (n != null) return n;
+  return /^\d{1,3}(\.\d{3})+,\d{2}$/.test(cell) ? parsePrice(cell) : null;
+}
+function skippedRowsBox(title, lines) {
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const more = lines.length > 50 ? `<div>… +${lines.length - 50}</div>` : '';
+  return `<div class="warn"><b>⚠ ${esc(title)}</b>${lines.slice(0, 50).map(l => `<div>${esc(l)}</div>`).join('')}${more}</div>`;
+}
 function parseFormPrice(s) {
   return parseFloat(String(s || '').replace(',', '.')) || 0;
 }
@@ -1865,11 +1880,15 @@ btnAnalyze.addEventListener('click', async () => {
   const updateCommentsForFilter = updateCommentsEl.checked;
   let silentCommentSkips = 0;
   const silentCommentSkipSamples = [];
+  const unreadable = [];
   for (const r of rows) {
     const id = r.ArticleID?.trim();
-    const newPrice = parsePrice(r.Price_EUR);
+    const priceCell = (r.Price_EUR || '').trim();
+    const refCell = hasSkipFetchColumns ? (r._OriginalPrice_EUR || '').trim() : '';
+    const newPrice = priceCell === refCell ? parseExportedPrice(priceCell) : parsePriceCell(priceCell);
     if (!id || !/^\d+$/.test(id)) { invalid++; continue; }
-    if (newPrice <= 0) { invalid++; continue; }
+    if (newPrice == null && (priceCell || refCell)) { unreadable.push(`${(r.Name || id).slice(0, 40)}: "${priceCell.slice(0, 40)}"`); continue; }
+    if (!(newPrice > 0)) { invalid++; continue; }
 
     let userEdited = true;
     if (hasSkipFetchColumns) {
@@ -1911,7 +1930,7 @@ btnAnalyze.addEventListener('click', async () => {
       oldComments: null,
       userEdited: userEdited || wantsDelete,
       wantsDelete,
-      _refPrice: hasSkipFetchColumns ? parsePrice(r._OriginalPrice_EUR || '') : null,
+      _refPrice: hasSkipFetchColumns ? parseExportedPrice(r._OriginalPrice_EUR) : null,
       _refComments: hasSkipFetchColumns ? (r._OriginalComments || '') : null,
     });
   }
@@ -1947,6 +1966,9 @@ btnAnalyze.addEventListener('click', async () => {
             `⚠ Old CSV without skip-fetch reference columns (_OriginalPrice_EUR, _OriginalComments). The tool must fetch all ${updates.length} rows → higher CF risk. Re-export with v2.1+ recommended.`), 'err');
   }
 
+  const unreadableTitle = tl(`${unreadable.length} Zeilen mit unlesbarem Preis werden übersprungen. Erlaubt sind Zahlen wie 1,50 oder 1.50, ohne Tausenderpunkt und mit höchstens zwei Nachkommastellen.`,
+                             `${unreadable.length} rows with an unreadable price are skipped. Allowed are numbers like 1,50 or 1.50, without a thousands separator and with at most two decimals.`);
+  if (unreadable.length > 0) ulog('⚠ ' + unreadableTitle, 'err');
   if (invalid > 0) ulog(tl(`⚠ ${invalid} Zeilen ungültig (fehlende ID/Preis)`, `⚠ ${invalid} rows invalid (missing ID/price)`), 'err');
   const recovered = rows.filter(r => r._articleIdRecovered).length;
   if (recovered > 0) ulog(tl(`ℹ ${recovered} ArticleIDs aus Scientific-Notation wiederhergestellt (Excel-Bug)`, `ℹ ${recovered} ArticleIDs recovered from scientific notation (Excel bug)`), 'ok');
@@ -2032,6 +2054,7 @@ btnAnalyze.addEventListener('click', async () => {
   if (fetchCount === 0) {
     ulog(tl(`Keine Cardmarket-Fetches nötig (0 user-edits). Nichts zu tun.`, `No Cardmarket fetches needed (0 user edits). Nothing to do.`), 'ok');
     btnUpdate.style.display = 'none';
+    if (unreadable.length > 0) updatePreviewEl.insertAdjacentHTML('beforeend', skippedRowsBox(unreadableTitle, unreadable));
     if (!updatePreviewEl.querySelector('.warn')) {
       updatePreviewEl.innerHTML = `<div class="warn" style="background:#1e3a8a;color:#bfdbfe">ℹ Keine Edits in CSV erkannt. Bearbeite <code>Price_EUR</code> oder <code>Comments</code> und re-analysiere.</div>`;
     }
@@ -2504,6 +2527,7 @@ btnAnalyze.addEventListener('click', async () => {
   if (notFoundFinal.length > 0) {
     html = `<div class="warn">⚠ ${notFoundFinal.length} ArticleIDs nicht gefunden auf Cardmarket (verkauft/gelöscht/idProduct fehlt)</div>` + html;
   }
+  if (unreadable.length > 0) html = skippedRowsBox(unreadableTitle, unreadable) + html;
   updatePreviewEl.innerHTML = html;
 
   parsedUpdates = okUpdates;
