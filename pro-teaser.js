@@ -1,5 +1,6 @@
 (function () {
-  const INFO_URL = 'https://lupzn.de/stock-exporter-pro';
+  const INFO_URL_DE = 'https://lupzn.de/stock-exporter-pro';
+  const INFO_URL_EN = 'https://lupzn.de/en/stock-exporter-pro';
   const SNOOZE_KEY = 'proHintSnoozedUntil';
   const SNOOZE_MS = 30 * 86400000;
 
@@ -28,7 +29,6 @@
 
   function infoLink(key) {
     const a = node('a', '', key);
-    a.href = INFO_URL;
     a.target = '_blank';
     a.rel = 'noopener';
     return a;
@@ -70,7 +70,10 @@
   line.append(text, close);
   support.before(line);
 
+  const links = [...panel.querySelectorAll('a'), ...line.querySelectorAll('a')];
   function localize() {
+    const locale = window.i18n.currentLocale() || chrome.i18n.getUILanguage();
+    for (const a of links) a.href = locale.startsWith('en') ? INFO_URL_EN : INFO_URL_DE;
     close.setAttribute('aria-label', window.i18n.getMsg('tease_line_hide'));
   }
   localize();
