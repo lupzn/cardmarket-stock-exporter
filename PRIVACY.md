@@ -71,7 +71,7 @@ The extension does not use `localStorage`, `sessionStorage` or `IndexedDB`.
 
 ### In the Cardmarket tab
 
-While a job runs, the extension keeps its progress and results in the memory of that tab. From the start of a Bulk Update run until the tab is reloaded, it also watches the requests made in the tab, because that is how it notices that Cardmarket has answered. It keeps the address, status code and first 500 characters of the last 50 responses in the tab's memory. Diagnostic messages, some with excerpts of the Cardmarket pages it has just read, go to the browser's developer console. All of this is gone once the tab is reloaded or closed.
+While a job runs, the extension keeps its progress and results in the memory of that tab. From the start of a Bulk Update run until the tab is reloaded, it also watches the requests made in the tab, because that is how it notices that Cardmarket has answered. It keeps the address and status code of the last 50 responses, and whether each was the login page, in the tab's memory. Diagnostic messages go to the browser's developer console. They contain no excerpts of the Cardmarket pages. All of this is gone once the tab is reloaded or closed.
 
 ## Permissions explained
 

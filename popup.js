@@ -967,7 +967,7 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
     if (!idProduct) {
       window.__cmIdProductMisses = (window.__cmIdProductMisses || 0) + 1;
       if (window.__cmIdProductMisses <= 3) {
-        console.warn(`[CM-Export] idProduct-Extraktion fehlgeschlagen für articleRow${row.articleId}. Row-HTML-Sample:`, (el.outerHTML || '').slice(0, 1500));
+        console.warn(`[CM-Export] idProduct-Extraktion fehlgeschlagen für articleRow${row.articleId}.`);
       }
     }
     const expEl = el.querySelector('a.expansion-symbol, .expansion-symbol');
@@ -2391,10 +2391,9 @@ btnAnalyze.addEventListener('click', async () => {
                   hasForm: !!doc.querySelector('form'),
                   formIds: [...doc.querySelectorAll('form')].map(f => f.id || '(no-id)').slice(0, 5),
                   inputNames: [...doc.querySelectorAll('input, textarea')].map(el => el.name).filter(Boolean).slice(0, 20),
-                  htmlSnippet: html.slice(0, 800),
                 };
                 window.__cmModalNullSamples.push(sample);
-                console.warn('[CMSE] modal-form not found for articleId=' + id, sample);
+                console.warn('[CMSE] modal-form not found for articleId=' + id);
               }
               return null;
             }
@@ -2700,11 +2699,11 @@ btnAnalyze.addEventListener('click', async () => {
   }
 
   if (modalNullSamples && modalNullSamples.length > 0) {
-    ulog(tl(`🔬 v2.2.3 Diagnostic: ${modalNullSamples.length} Modal-Form Detection-Failure(s) (Sample HTML log to console):`, `🔬 v2.2.3 diagnostic: ${modalNullSamples.length} modal-form detection failure(s) (sample HTML logged to console):`), 'err');
+    ulog(tl(`🔬 v2.2.3 Diagnostic: ${modalNullSamples.length} Modal-Form Detection-Failure(s):`, `🔬 v2.2.3 diagnostic: ${modalNullSamples.length} modal-form detection failure(s):`), 'err');
     for (const s of modalNullSamples) {
       ulog(`   articleId=${s.articleId} hasForm=${s.hasForm} formIds=[${(s.formIds || []).join(', ')}] inputs=[${(s.inputNames || []).slice(0, 8).join(', ')}]`, 'err');
     }
-    ulog(tl(`   → Vollständige HTML-Samples in Browser-Console (F12 auf CM-Tab) — bitte einen Sample posten für v2.2.4-fix.`, `   → Full HTML samples in the browser console (F12 on the CM tab) — please post one sample for a v2.2.4 fix.`), 'err');
+    ulog(tl(`   → Bitte diese Zeilen an info@lupzn.de schicken.`, `   → Please send these lines to info@lupzn.de.`), 'err');
   }
 
   const expStats = {};
@@ -3320,9 +3319,9 @@ async function runBulkUpdate(args) {
           try {
             const cloned = res.clone();
             const text = await cloned.text();
-            window.__cmFetchLog.push({ url, method, status: res.status, body: text.slice(0, 500), login: isLoginPage(text), ts: Date.now() });
+            window.__cmFetchLog.push({ url, method, status: res.status, login: isLoginPage(text), ts: Date.now() });
             if (window.__cmFetchLog.length > 50) window.__cmFetchLog.shift();
-            console.log(`[CM-Fetch] ${method} ${url} → ${res.status}`, text.slice(0, 200));
+            console.log(`[CM-Fetch] ${method} ${url} → ${res.status}`);
           } catch {}
         }
         return res;
@@ -3339,9 +3338,9 @@ async function runBulkUpdate(args) {
       const xhr = this;
       xhr.addEventListener('load', function() {
         try {
-          window.__cmFetchLog.push({ url: xhr._cmUrl, method: xhr._cmMethod, status: xhr.status, body: (xhr.responseText || '').slice(0, 500), login: isLoginPage(xhr.responseText), ts: Date.now() });
+          window.__cmFetchLog.push({ url: xhr._cmUrl, method: xhr._cmMethod, status: xhr.status, login: isLoginPage(xhr.responseText), ts: Date.now() });
           if (window.__cmFetchLog.length > 50) window.__cmFetchLog.shift();
-          console.log(`[CM-XHR] ${xhr._cmMethod} ${xhr._cmUrl} → ${xhr.status}`, (xhr.responseText || '').slice(0, 200));
+          console.log(`[CM-XHR] ${xhr._cmMethod} ${xhr._cmUrl} → ${xhr.status}`);
         } catch {}
       });
       return origSend.apply(this, arguments);
@@ -3466,10 +3465,7 @@ async function runBulkUpdate(args) {
     modalContainer.classList.remove('show');
     document.body.classList.remove('modal-open');
     form = await openModalAndGetFormCore(articleId, 20000);
-    if (!form) {
-      const modalContent = (modalContainer.innerHTML || '').slice(0, 500);
-      console.warn(`[CM-Update] [${articleId}] modal STILL didn't load after retry. Modal content:`, modalContent);
-    }
+    if (!form) console.warn(`[CM-Update] [${articleId}] modal STILL didn't load after retry`);
     return form;
   };
 
@@ -4028,10 +4024,9 @@ async function injectedWantsScrape({ delay }) {
       seenIds.add(id);
       wantlists.push({ id, name: wantsListName(a, id) });
     }
-    console.log(`[CM-Wants] Discovered ${wantlists.length} wantlists:`, wantlists.map(w => `${w.id}=${w.name}`).slice(0, 5));
+    console.log(`[CM-Wants] Discovered ${wantlists.length} wantlists:`, wantlists.map(w => w.id).slice(0, 5));
     if (wantlists.length === 0) {
-      console.warn('[CM-Wants] /Wants overview HTML sample:', overviewHtml.slice(0, 3000));
-      return { error: 'Keine Wantlists gefunden auf /Wants. Prüfe Login + dass Wantlists existieren. Console (F12) zeigt HTML-Sample.', wantlists: [], rows: [] };
+      return { error: 'Keine Wantlists gefunden auf /Wants. Prüfe Login + dass Wantlists existieren.', wantlists: [], rows: [] };
     }
 
     const allRows = [];
@@ -4043,7 +4038,7 @@ async function injectedWantsScrape({ delay }) {
     for (let li = 0; li < wantlists.length; li++) {
       if (window.__cmWantsStop) break;
       const wl = wantlists[li];
-      console.log(`[CM-Wants] === List ${li+1}/${wantlists.length}: id=${wl.id} name="${wl.name}" ===`);
+      console.log(`[CM-Wants] === List ${li+1}/${wantlists.length}: id=${wl.id} ===`);
       writeProgress({ listIdx: li + 1, totalLists: wantlists.length, listName: wl.name, page: 0, rowsTotal: allRows.length });
 
       let page = 1;
@@ -4110,10 +4105,6 @@ async function injectedWantsScrape({ delay }) {
         }
         if (page === 1) {
           console.log(`[CM-Wants] List ${wl.id} page 1: ${checkboxes.length} checkboxes → ${rows.length} unique row-containers`);
-          if (rows.length > 0) {
-            const r0 = rows[0];
-            console.log(`  row[0] tag=${r0.tagName} class="${r0.className}" outerHTML[0..2000]:`, (r0.outerHTML || '').slice(0, 2000));
-          }
         }
         if (rows.length === 0) {
           if (page === 1) {
@@ -4124,26 +4115,9 @@ async function injectedWantsScrape({ delay }) {
                 if (/want|wish|article|product|table-row|grid-row|item-row|card-row/i.test(c)) interestingClasses.add(c);
               });
             });
-            const mainSelectors = ['main', '#main', '.main-content', '.container .row.g-0', '#WantsList', '[id*="ants"][class*="ist"]'];
-            let mainSample = '';
-            for (const ms of mainSelectors) {
-              const el = doc.querySelector(ms);
-              if (el && el.innerHTML.length > 200) {
-                mainSample = `(${ms})\n` + el.innerHTML.slice(0, 5000);
-                break;
-              }
-            }
             console.warn(`[CM-Wants] List ${wl.id} page 1: 0 rows. URL=${successUrl}`);
             console.warn(`  IDs (row/want/wish/item):`, rowsLikeIds);
             console.warn(`  Classes (want/wish/article/product/row):`, [...interestingClasses].slice(0, 25));
-            console.warn(`  Main-Content-Sample:`, mainSample || '(no main found, falling back to full body)');
-            if (!mainSample) {
-              const bodyEl = doc.querySelector('body');
-              const bodyHtml = bodyEl?.innerHTML || '';
-              const headerEnd = bodyHtml.indexOf('</header>');
-              const skipTo = headerEnd > 0 ? headerEnd + 9 : 0;
-              console.warn(`  Body-Sample (post-header, 8000 chars):`, bodyHtml.slice(skipTo, skipTo + 8000));
-            }
           }
           break;
         }
@@ -4272,7 +4246,7 @@ async function injectedWantsScrape({ delay }) {
         }
 
         if (page === 1 && rows.length > 0 && !pageHadRows) {
-          console.warn(`[CM-Wants] List ${wl.id}: ${rows.length} row-elements matched, but 0 hatten productName/idWant → Parser fail. Erste row outerHTML wurde oben geloggt.`);
+          console.warn(`[CM-Wants] List ${wl.id}: ${rows.length} row-elements matched, but 0 hatten productName/idWant → Parser fail.`);
         }
 
         writeProgress({ listIdx: li + 1, totalLists: wantlists.length, listName: wl.name, page, rowsTotal: allRows.length });

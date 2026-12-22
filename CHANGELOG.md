@@ -85,6 +85,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 - The support box no longer says "no ads", since the pointer to Pro is one.
 - CSV files above 50 MB are refused before they are read, for Bulk Update and want lists.
   An export of 20,000 listings is less than a fifth of that.
+- The browser console no longer shows excerpts of Cardmarket pages or the names of your want
+  lists. The Bulk Update keeps address and status of recent responses in the tab, no longer
+  their first 500 characters. If the edit form of a listing is not recognised, the log names
+  the fields it found and asks you to send those lines.
 
 ---
 
