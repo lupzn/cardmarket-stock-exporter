@@ -78,11 +78,12 @@
 
   close.addEventListener('click', async () => {
     line.classList.remove('show');
-    await chrome.storage.local.set({ [SNOOZE_KEY]: Date.now() + SNOOZE_MS });
+    try { await chrome.storage.local.set({ [SNOOZE_KEY]: Date.now() + SNOOZE_MS }); } catch {}
   });
 
   async function afterExport() {
-    const got = await chrome.storage.local.get(SNOOZE_KEY);
+    let got;
+    try { got = await chrome.storage.local.get(SNOOZE_KEY); } catch { return; }
     if (Number(got[SNOOZE_KEY]) > Date.now()) return;
     line.classList.add('show');
   }
