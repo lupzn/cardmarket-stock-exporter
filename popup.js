@@ -1881,6 +1881,7 @@ btnAnalyze.addEventListener('click', async () => {
   let silentCommentSkips = 0;
   const silentCommentSkipSamples = [];
   const unreadable = [];
+  const csvFlag = (v) => ({ Y: true, N: false })[String(v ?? '').trim().toUpperCase()] ?? null;
   for (const r of rows) {
     const id = r.ArticleID?.trim();
     const priceCell = (r.Price_EUR || '').trim();
@@ -1924,7 +1925,8 @@ btnAnalyze.addEventListener('click', async () => {
       idProduct: (r.idProduct || '').trim(),
       language: (r.Language || '').trim(),
       condition: (r.Condition || '').trim(),
-      reverseHolo: ((r.ReverseHolo || '').toUpperCase() === 'Y'),
+      reverseHolo: csvFlag(r.ReverseHolo),
+      flags: { isFoil: csvFlag(r.Foil), isFirstEd: csvFlag(r.FirstEd), isSigned: csvFlag(r.Signed), isAltered: csvFlag(r.Altered), isPlayset: csvFlag(r.Playset) },
       amount: parseInt(r.Amount || '1', 10) || 1,
       newComments: (r.Comments || ''),
       oldComments: null,
@@ -2075,8 +2077,11 @@ btnAnalyze.addEventListener('click', async () => {
       language: u.language,
       condition: u.condition,
       reverseHolo: u.reverseHolo,
-    })), isSlowMode],
-    func: async (items, slowMode) => {
+      flags: u.flags,
+      origPrice: u._refPrice,
+      wantsDelete: u.wantsDelete,
+    })), isSlowMode, rows.map(r => (r.ArticleID || '').trim())],
+    func: async (items, slowMode, csvIds) => {
       const pathParts = location.pathname.split('/').filter(Boolean);
       const lang = pathParts[0] || 'de';
       const game = pathParts[1] || 'Pokemon';
@@ -2240,7 +2245,17 @@ btnAnalyze.addEventListener('click', async () => {
               if (LANG_RE.test(l)) language = l;
             });
             const reverseHolo = !!el.querySelector('[aria-label*="Reverse" i], [data-bs-original-title*="Reverse" i], [title*="Reverse" i]') || /Reverse\s*Holo/i.test(el.textContent || '');
-            return { articleId, condition, language, reverseHolo };
+            const hasIcon = (...pats) => [...el.querySelectorAll(pats.flatMap(p =>
+              [`[aria-label*="${p}" i]`, `[title*="${p}" i]`, `[data-bs-original-title*="${p}" i]`]).join(','))]
+              .some(n => !n.closest('.product-comments'));
+            const flags = {
+              isFoil: hasIcon('Foil'),
+              isFirstEd: hasIcon('First Edition', '1st Edition', '1. Auflage', 'Erstauflage', 'Erstausgabe'),
+              isSigned: hasIcon('Signed', 'Signiert'),
+              isAltered: hasIcon('Altered', 'Verändert', 'Bemalt'),
+              isPlayset: hasIcon('Playset'),
+            };
+            return { articleId, condition, language, reverseHolo, flags };
           }).filter(c => c.articleId);
           const byId = new Map();
           for (const c of list) if (c.articleId && !byId.has(c.articleId)) byId.set(c.articleId, c);
@@ -2250,15 +2265,25 @@ btnAnalyze.addEventListener('click', async () => {
         } catch { productCache[idProduct] = []; return []; }
       }
 
+      const flagNames = ['isFoil', 'isFirstEd', 'isSigned', 'isAltered', 'isPlayset'];
+      const canRebind = (item) => !!item.idProduct && !item.wantsDelete && item.origPrice > 0
+        && item.reverseHolo != null && flagNames.every(n => item.flags[n] != null);
+      const sameCard = (item, state) => {
+        const f = state.flags || {};
+        return !!f.isReverseHolo === item.reverseHolo
+          && flagNames.every(n => !!f[n] === item.flags[n])
+          && Math.abs(parseFloat(String(state.price || '').replace(',', '.')) - item.origPrice) < 0.005;
+      };
+
       async function rebind(item) {
-        if (!item.idProduct) return null;
         const list = await loadUserArticlesForProduct(item.idProduct);
         const matches = list.filter(c =>
           c.language === item.language &&
           c.condition === item.condition &&
-          c.reverseHolo === item.reverseHolo
+          c.reverseHolo === item.reverseHolo &&
+          flagNames.every(n => c.flags[n] === item.flags[n])
         );
-        if (matches.length === 1) return matches[0].articleId;
+        if (matches.length === 1 && !csvIds.includes(matches[0].articleId)) return matches[0].articleId;
         return null;
       }
 
@@ -2300,17 +2325,22 @@ btnAnalyze.addEventListener('click', async () => {
       }
       window.__cmUpdateProgress = Object.assign({}, window.__cmUpdateProgress || {}, { fetchAborted: cfAbort });
 
-      const notFound = items.filter(it => out[it.articleId].price == null && it.idProduct);
+      const notFound = items.filter(it => out[it.articleId].price == null && canRebind(it));
       for (let i = 0; i < notFound.length; i++) {
         const it = notFound[i];
         const newId = await rebind(it);
         if (newId && newId !== it.articleId) {
           const state = await fetchArticleState(newId);
-          if (state) {
+          if (state && sameCard(it, state)) {
             out[it.articleId] = { price: state.price, comments: state.comments, flags: state.flags || null, editAmount: state.editAmount || '', rebindTo: newId };
           }
         }
         window.__cmUpdateProgress = { phase: 'rebind', done: i + 1, total: notFound.length };
+      }
+      const targets = notFound.map(it => out[it.articleId].rebindTo).filter(Boolean);
+      for (const it of notFound) {
+        const target = out[it.articleId].rebindTo;
+        if (target && targets.filter(x => x === target).length > 1) out[it.articleId] = { price: null, comments: null, flags: null, editAmount: '' };
       }
 
       return { __out: out, __modalNullSamples: window.__cmModalNullSamples || [] };
@@ -2379,7 +2409,7 @@ btnAnalyze.addEventListener('click', async () => {
     u._fetchedAmount = r.editAmount ?? null;
 
     if (u.wantsDelete) {
-      u.status = u.rebindTo ? 'DELETE (rebound)' : 'DELETE';
+      u.status = 'DELETE';
       preview.push(u);
       continue;
     }
@@ -2504,7 +2534,7 @@ btnAnalyze.addEventListener('click', async () => {
     const cls = ok ? (u.newPrice > u.oldPrice ? 'diffUp' : 'diffDown') : 'diffSame';
     const old = u.oldPrice != null ? fmtPrice(u.oldPrice) : '?';
     const delta = u.oldPrice != null ? (u.newPrice - u.oldPrice).toFixed(2).replace('.', ',') : '?';
-    const rebindBadge = u.rebindTo ? ` <span style="color:#888;font-size:0.85em">↻${u.rebindTo}</span>` : '';
+    const rebindBadge = u.rebindTo ? ` <span style="color:var(--warn);font-size:0.85em">${tl('neu zugeordnet', 're-matched')} ↻${u.rebindTo}</span>` : '';
     html += `<tr><td>${escHtml(u.name.slice(0, 40))}${rebindBadge}</td><td>${old}</td><td class="${cls}">${fmtPrice(u.newPrice)}</td><td class="${cls}">${delta} [${escHtml(u.status)}]</td></tr>`;
     if (u.applyComments) {
       const oldC = truncMid(u.oldComments || '(leer)', 36);
@@ -2518,8 +2548,11 @@ btnAnalyze.addEventListener('click', async () => {
   if (deleteUpdates.length > 0) {
     html = `<div class="warn" style="background:#7f1d1d;color:#fecaca">🗑 ${deleteUpdates.length} Listings werden GELÖSCHT (delete=Y in CSV). NICHT rückgängig machbar!</div>` + html;
   }
-  if (rebindCount > 0) {
-    html = `<div class="warn" style="background:#e8f5e9;color:#2e7d32">↻ ${rebindCount} Artikel auto-rebound (idArticle änderte sich seit Export, neue ID via idProduct-Match gefunden)</div>` + html;
+  const rebound = okUpdates.filter(u => u.rebindTo);
+  if (rebound.length > 0) {
+    html = skippedRowsBox(tl(`${rebound.length} Zeilen neu zugeordnet: Die Artikelnummer aus der CSV gibt es nicht mehr. Dieses Angebot stimmt in allen Merkmalen und im Originalpreis überein.`,
+                             `${rebound.length} rows re-matched: the article number from the CSV no longer exists. This listing has the same attributes and the original price.`),
+      rebound.map(u => `${(u.name || u.articleId).slice(0, 40)}: ${u.articleId} → ${u.rebindTo}`)) + html;
   }
   if (capped.length > 0) {
     html = `<div class="warn">⚠ ${capped.length} Artikel übersteigen Max-Änderung (${maxPct}%) — werden übersprungen. Cap erhöhen falls gewollt.</div>` + html;
@@ -2614,8 +2647,12 @@ btnUpdate.addEventListener('click', async () => {
   const delay = parseInt(updateDelayEl.value, 10) || 250;
 
   if (!isDry) {
-    const setCount = selectedSets ? selectedSets.size : 'alle';
-    const confirm1 = window.confirm(`⚠ ACHTUNG: ${filteredUpdates.length} Preise werden LIVE geändert auf Cardmarket (${setCount} Sets gefiltert).\n\nNICHT rückgängig machbar ohne erneutes Update.\n\nFortfahren?`);
+    const setCount = selectedSets ? selectedSets.size : tl('alle', 'all');
+    const reboundCount = filteredUpdates.filter(u => u.rebindTo).length;
+    const reboundLine = reboundCount > 0 ? tl(`${reboundCount} davon neu zugeordnet (andere Artikelnummer als in der CSV, siehe Vorschau).\n\n`, `${reboundCount} of them re-matched (article number differs from the CSV, see preview).\n\n`) : '';
+    const confirm1 = window.confirm(tl(
+      `⚠ ACHTUNG: ${filteredUpdates.length} Preise werden LIVE geändert auf Cardmarket (${setCount} Sets gefiltert).\n\n${reboundLine}NICHT rückgängig machbar ohne erneutes Update.\n\nFortfahren?`,
+      `⚠ WARNING: ${filteredUpdates.length} prices will be changed LIVE on Cardmarket (${setCount} sets filtered).\n\n${reboundLine}This CANNOT be undone without another update.\n\nContinue?`));
     if (!confirm1) return;
   }
 
