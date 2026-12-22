@@ -28,15 +28,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
     appeared. Now the form has to belong to the expected article, otherwise the row
     counts as failed and nothing is saved. A second run in the same tab is refused.
   - *Fast Mode.* Condition, language and reverse holo were written from the CSV
-    without being shown. They now come from the Cardmarket form, exactly as the form
-    itself holds them. If the CSV says something else, the row is skipped, with or
+    without being shown. They now come from the Cardmarket form. If the CSV says something else, the row is skipped, with or
     without Fast Mode. If the form has no field for reverse holo and the CSV says Y,
     Fast Mode does not write the row.
   - *Long runs.* Fast Mode wrote back the quantity it had read for the preview, even
     if a copy had been sold since. If the preview data of a row is older than 60
     seconds, the tool now reads the form again and uses the current quantity,
     condition, language, attributes and comment. If the price has changed since the
-    preview, the row is skipped, with or without Fast Mode.
+    preview, the row is skipped, with or without Fast Mode. A dry run names such rows too.
   - *Large decreases.* The 200 % limit never stopped a decrease, 100.00 to 1.00
     went through. Decreases now have their own limit, 50 % by default.
 - **"OK" now means checked.** Without "Verify after update" a write is reported as
@@ -46,17 +45,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   page, and says how many rows were not processed. Before, it could report "30 OK"
   after a logout although only 3 prices had changed.
 - **A second run in the same tab** is refused, and the "Abort" button then stops the run
-  that is already going on, also after the popup had been closed.
+  that is already going on, also after the popup had been closed. When that run ends, its
+  result is shown.
 - **Loading the preview** shows its progress and names a logout or a Cloudflare block
   instead of ending with a script error.
 - **Set selection**: the button count follows every tick, the result names the rows
   left out, and the choice before loading works on every analysis, not only the first.
 - **Export messages are visible again.** The log had been hidden since 2.3.0.
-- **Incomplete exports** (a failed set, a set that stays incomplete, a page limit that
-  cuts off pages, missing cards, an aborted run) are saved as `…-TEILEXPORT.csv`, with a
-  red notice that says what is missing, also with a card language filter. Up to 3
-  missing cards, or 0.05 % of a large stock, count as sold during the export: the file
-  keeps its normal name and the log names the number.
+- **Incomplete exports** (a request that failed for good, a page limit that cuts off
+  pages, an aborted run, or too many missing cards) are saved as `…-TEILEXPORT.csv`,
+  with a red notice that says what is missing at the end, also with a card language
+  filter. The count is compared once for the whole export. Up to 3 missing cards, or
+  0.05 % of a large stock, count as sold during the export: the file keeps its normal
+  name and the log names the number. If Cardmarket shows no count to compare with, the
+  log says that completeness could not be checked.
 
 ---
 

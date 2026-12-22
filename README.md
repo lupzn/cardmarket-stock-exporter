@@ -40,7 +40,7 @@ Tested on collections with **19,000+ cards**. Works reliably.
 - **Every game Cardmarket sells** *(v2.3)* — all 20 of them, each with its own variant filters (Reverse Holo, Foil, First Edition, With Die, Full Art, Uber Rare — whichever that game actually has)
 - **All 17 card languages** *(v2.3)* — individually filterable
 - **5 Cardmarket site locales** — `/de/`, `/en/`, `/fr/`, `/es/`, `/it/`. Determines the language of set and card names in your CSV
-- **Stock completeness check** *(v2.2.12)* — reconciles the export against Cardmarket's own per-set card counts and names any set that came up short
+- **Stock completeness check** *(v2.2.12)* — compares the export with Cardmarket's own counts, per set or, with a card language filter or without the set loop, per search. Up to 3 missing cards (0.05% of a large stock) count as sold during the export and are only named in the log. If Cardmarket shows no count, the log says that completeness could not be checked
 - **Live progress bar** — current expansion, page number, running total
 - **Cancel button** — abort mid-export, keep what was already collected
 - **Auto-calculates total value** — unit price × quantity per row + grand total
@@ -57,12 +57,12 @@ Tested on collections with **19,000+ cards**. Works reliably.
 - **Unreadable prices are skipped, not guessed** — a price is a plain number with at most two decimals, without a thousands separator (`1300,00`, not `1.300,00`)
 - **Skip unchanged rows** automatically
 - **~1.5 seconds per card** in modal-flow, **~300-400ms in Fast Mode** (v2.1)
-- **Verify mode** — reads every price, written comment and delete back from Cardmarket. Only a checked row counts as "OK"; without Verify it is reported as "sent, not verified"
+- **Verify mode** — reads prices, written comments and deletes back from Cardmarket. Only a confirmed row counts as "OK". Without Verify, or if the answer is unclear, it is reported as "sent, not verified". Condition, language and attributes are not compared
 - **Stop rule** — the run stops after 5 failures in a row or when Cardmarket shows the login page, and says how many rows were not processed
 - **idArticle Auto-Rebind** *(new in v2.1)* — when Cardmarket re-issues an internal article ID after edits, the tool looks the product up by `idProduct` and takes your only listing with the same language, condition, reverse holo, foil, first edition, signed, altered, playset, comment and original price. Never for `delete=Y` rows
 - **Stale-Export warning** *(new in v2.1)* — flags CSVs older than 24h or runs where >5% of IDs come back 404
 - **Tab-Mismatch detection** *(new in v2.1)* — compares CSV's locale/game metadata against the active Cardmarket tab and warns before running
-- **Comments Bulk-Edit** *(new in v2.1)* — toggle to push CSV `Comments` back to Cardmarket alongside prices. With the toggle on, an empty CSV cell clears the comment; the preview says how many. With it off, comments are left alone.
+- **Comments Bulk-Edit** *(new in v2.1)* — toggle to push CSV `Comments` back to Cardmarket alongside prices. With the toggle on, an empty CSV cell clears the comment; the log says how many before you confirm. With it off, comments are left alone.
 - **⚡ Fast Mode** *(new in v2.1, opt-in)* — direct AJAX POST instead of native Bootstrap modal submit. 4-5× faster, auto-fallback to modal-flow on error. Quantity, condition, language and attributes come from Cardmarket's own form, never from the CSV.
 
 ### 📋 Want-Lists *(new in v2.1)*
@@ -74,7 +74,7 @@ Tested on collections with **19,000+ cards**. Works reliably.
 - 🌐 **German / English UI** *(v2.2)* — auto-detected from your browser language, plus a manual toggle (Auto / 🇩🇪 DE / 🇬🇧 EN) in the popup. Bulk-Update status messages follow the selected UI language *(v2.2.6)*.
 - 📌 **Pin to window** — detach popup so it stays open during long operations
 - 🌍 Auto-detect card language + game from current tab
-- **Metadata in the filename** *(v2.1)* — exports are named `cardmarket-stock-{date}-{locale}-{game}-v{version}.csv`. Bulk-Update reads it back for tab-mismatch and stale-export warnings. It used to be a comment line inside the file, but Excel mangled it on re-save. An export the tool knows to be incomplete ends in `-TEILEXPORT.csv`, and a red notice says what is missing.
+- **Metadata in the filename** *(v2.1)* — exports are named `cardmarket-stock-{date}-{locale}-{game}-v{version}.csv`. Bulk-Update reads it back for tab-mismatch and stale-export warnings. It used to be a comment line inside the file, but Excel mangled it on re-save. If a request failed for good, the run was aborted, a page limit cut pages off or more cards are missing than the tolerance allows, the name ends in `-TEILEXPORT.csv` and a red notice says what is missing.
 
 ## 📋 CSV Columns (Stock Export)
 
@@ -244,7 +244,7 @@ Cardmarket's rate limiter kicked in. The extension auto-pauses 10 seconds and re
 
 ### Can I export a single expansion only?
 
-Yes — set **Max pages** to a low number, or open a URL filtered to a specific expansion before starting.
+Yes — load your sets in the Export tab and export only the ones you tick. For a quick test you can set **Max pages** to a low number; if that cuts pages off, the file name ends in `-TEILEXPORT.csv`.
 
 ### Does it work on cardmarket.com/fr/, /es/, /it/?
 
@@ -277,7 +277,7 @@ Yes. Toggle "Comments mit-updaten" in the Bulk-Update tab. Edit the `Comments` c
 - CSV cell with text differs from Cardmarket → text written
 - CSV cell matches Cardmarket → unchanged (skipped)
 
-The preview surfaces an explicit warning if X comments would be cleared, so you can spot-check before confirming. To preserve a comment without changing it, leave the CSV row exactly as exported (don't blank the cell).
+The log warns how many comments would be cleared, and the preview table shows old and new comment for the first 50 changes, so you can spot-check before confirming. To preserve a comment without changing it, leave the CSV row exactly as exported (don't blank the cell).
 
 If the toggle is off, comments are completely ignored regardless of CSV content.
 
@@ -289,7 +289,7 @@ The extension uses Cardmarket's own "Edit Article" modal flow — same as if you
 3. Triggers the form submit — Cardmarket's own AJAX framework processes the update
 4. (Optional) Reads the row back to verify
 
-No reverse-engineering of API endpoints, no fake requests. Uses what your browser would do.
+This describes the default mode. Fast Mode sends the request itself, see below.
 
 ### Can I rollback a bulk update?
 
@@ -297,11 +297,11 @@ Not automatically — but you can re-run with the previous CSV to restore old pr
 
 ### What's "Fast Mode" and is it safe? *(v2.1)*
 
-Fast Mode skips the Bootstrap modal render/init/close cycle and POSTs directly to the form's action URL with the same FormData payload. Same endpoint, same fields, just no DOM dance. Roughly 4-5× faster (~300-400ms instead of ~1.5s per update).
+Fast Mode skips the edit dialog and sends the change directly to a fixed Cardmarket address (`AjaxAction/Article_EditSingleArticle`). It sends article number, condition, language, comment, price, quantity and the attribute checkboxes as `1` or `0`. That is not field for field what the dialog sends: the dialog leaves out unticked boxes and adds a few internal fields. Roughly 4-5× faster (~300-400ms instead of ~1.5s per update).
 
-Auto-fallback is built in: any per-request error (CSRF mismatch, validation error, network blip) automatically retries that single article through the safe modal-flow. Two cases are not retried but skipped or reported: the price changed since the preview, and a reverse-holo row whose form shows no reverse-holo field. So worst-case a Fast-Mode run is the same speed as modal-flow with a small overhead. The mode is **opt-in** — default is the safe modal-flow.
+Auto-fallback is built in: if the direct request fails, or a value in the form is not readable, that article goes through the edit dialog instead. These cases do not: the price changed since the preview, or a reverse-holo row whose form shows no reverse-holo field (both skipped); the form could not be read again before writing, or the check after writing failed (both reported as errors); Cardmarket shows the login page (the run stops). The mode is **opt-in** — default is the safe modal-flow.
 
-All values except the new price (and the comment, if you switched that on) are the ones Cardmarket's edit form holds. If the preview of a row is older than 60 seconds, the form is read again first, so a copy sold in the meantime is not put back on sale.
+All values except the new price (and the comment, if you switched that on) are read from Cardmarket's edit form, not from the CSV. If the preview of a row is older than 60 seconds, the form is read again first and the current quantity is sent. Within those 60 seconds the quantity from the preview is sent, so a copy sold in that short time is not noticed.
 
 ### How does Want-Lists Bulk-Delete work? *(v2.1)*
 
@@ -354,7 +354,7 @@ No access to any other website, no access to browsing history, no access to tabs
 | Bulk Update: "the edit dialog did not load a form" | Refresh the Cardmarket tab so the page JS is fresh, then retry |
 | Bulk Update hangs after first card | Turn on Fast Mode. Without it the dialog can get stuck after the first saved card; the run then stops after 5 failures |
 | Bulk Update: "verification failed" | Cardmarket still shows another price than the one sent, so it probably refused it. Check the listing by hand |
-| Bulk Update: "sent, not verified" | Submitted, but not read back. Tick "Verify after update" to have every row checked |
+| Bulk Update: "sent, not verified" | Submitted, but not confirmed. Tick "Verify after update" to have rows read back. With Verify it can still appear if a comment differs or the answer after a delete is unclear |
 | Export file ends in `-TEILEXPORT` | The export is incomplete. The red notice in the popup says what is missing; run it again |
 | Bulk Update: many "not found" *(v2.1)* | Stale `idArticle`s — export again |
 | Bulk Update: "Tab-Mismatch" warning *(v2.1)* | Switch the active Cardmarket tab to the same locale + game your CSV was exported from |
@@ -409,7 +409,7 @@ If you exceed Cardmarket's rate limits, the tool auto-pauses 10 seconds and resu
 
 **Want lists on other games.** Since v2.4.3 the want-list export, edit and delete work from Cardmarket's own forms and check every result, but the live verification was done on one game. The attribute columns are read from the page, not from a fixed list, so other games should behave the same. If an attribute column is missing from your export, the log says so; please open an issue and name the game.
 
-**Fast Mode auto-fallback.** Most per-request errors in Fast Mode automatically fall back to the safe modal-flow for that one article. If you see consistently high fallback counts, switch off Fast Mode and report.
+**Fast Mode auto-fallback.** If the direct request fails, that one article goes through the edit dialog instead; the exceptions are listed in the FAQ. If you see consistently high fallback counts, switch off Fast Mode and report.
 
 ## 🔒 Cloudflare + Rate Limits + ToS
 
