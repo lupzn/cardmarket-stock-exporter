@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ---
 
-## [Unreleased]
+## [2.4.5] - 2026-12-22
 
 ### Fixed
 
