@@ -621,6 +621,9 @@
     "message": "Ansehen"
   },
   "tease_line_hide": {
-    "message": "30 Tage ausblenden"
+    "message": "Nicht mehr anzeigen"
+  },
+  "tease_panel_close": {
+    "message": "Schließen"
   }
 }

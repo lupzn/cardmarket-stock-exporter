@@ -80,8 +80,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   "Pick List PRO" button. Clicking it opens a box that names the pick list, Pick by Phone,
   the value history and the sales statistics, with the price and a link to
   lupzn.de/stock-exporter-pro. After an export, one line about Pro appears above the
-  support box; the × hides it for 30 days. The pointer sends nothing, loads nothing
-  until you click the link, and needs no new permission.
+  support box; its × hides it for good, and the box has an × too. The pointer sends
+  nothing, loads nothing until you click the link, and needs no new permission.
 
 ### Changed
 

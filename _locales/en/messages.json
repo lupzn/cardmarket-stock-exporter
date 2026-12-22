@@ -621,6 +621,9 @@
     "message": "Take a look"
   },
   "tease_line_hide": {
-    "message": "Hide for 30 days"
+    "message": "Don't show again"
+  },
+  "tease_panel_close": {
+    "message": "Close"
   }
 }

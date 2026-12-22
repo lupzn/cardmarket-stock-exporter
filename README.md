@@ -337,7 +337,7 @@ Before v2.4.3 an edit rewrote the whole want from the CSV row and could reset qu
 | `tabs` | Find the Cardmarket tab when popup is pinned to a separate window |
 | `scripting` | Run the export, price-trend, update and want-list code in the Cardmarket tab |
 | `downloads` | Pass the generated CSV to Chrome, which opens a Save As dialog |
-| `storage` | Remember the UI language, cache price-trend values for 12 hours and remember until when the line about Pro is hidden, locally in `chrome.storage.local` |
+| `storage` | Remember the UI language, cache price-trend values for 12 hours and remember whether you closed the line about Pro, locally in `chrome.storage.local` |
 | `host_permissions: cardmarket.com` | Load your stock, want-list and product pages on `www.cardmarket.com` and submit the changes you confirm |
 
 No access to any other website, no access to browsing history, no access to tabs outside cardmarket.com.

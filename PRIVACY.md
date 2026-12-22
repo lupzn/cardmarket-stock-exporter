@@ -6,7 +6,7 @@
 
 The extension works inside your browser and talks to one site only: `www.cardmarket.com`, in the tab where you are already logged in. It sends nothing to the developer or to any third party, and it contains no analytics or tracking.
 
-It keeps up to three things on your computer: the interface language you chose, a cache of price figures that it reuses for 12 hours and, if you hide the line about Stock Exporter Pro, the date until which it stays hidden. The section "Where data is stored" describes them.
+It keeps up to three things on your computer: the interface language you chose, a cache of price figures that it reuses for 12 hours and, if you close the line about Stock Exporter Pro, a note that it stays hidden. The section "Where data is stored" describes them.
 
 ## What data the extension accesses
 
@@ -63,7 +63,7 @@ The extension keeps up to three entries in `chrome.storage.local`. They stay on 
 
 - `uiLocale` holds the interface language you picked (Auto, DE or EN).
 - `cmTrendCache` holds what the price-trend option looked up: for each product and print variant the price trend, the 1-day, 7-day and 30-day averages, the collector number and the time of the lookup, filed under the Cardmarket product ID (or the product page address if the ID is missing). An entry is reused for 12 hours. The extension removes older entries the next time it loads trend data, and the cache holds at most 40,000 entries.
-- `proHintSnoozedUntil` is written when you click the × on the line about Stock Exporter Pro. It holds the time until which that line stays hidden, 30 days later.
+- `proHintHidden` is written when you click the × on the line about Stock Exporter Pro. It only says that this line is not shown again.
 
 Chrome deletes them when you remove the extension.
 
@@ -81,7 +81,7 @@ While a job runs, the extension keeps its progress and results in the memory of 
 | `tabs` | Find your Cardmarket tab, also when the popup is pinned to a separate window. The extension only looks for tabs on `www.cardmarket.com` |
 | `scripting` | Run the export, price-trend, update and want-list scripts in your Cardmarket tab |
 | `downloads` | Pass the finished CSV to Chrome's download manager, which opens the Save As dialog |
-| `storage` | Keep the interface language, the price-trend cache and the date until which the line about Stock Exporter Pro is hidden in `chrome.storage.local` |
+| `storage` | Keep the interface language, the price-trend cache and whether the line about Stock Exporter Pro is hidden in `chrome.storage.local` |
 | `host_permissions: https://www.cardmarket.com/*` | Work in tabs on `www.cardmarket.com`: load your stock, want-list and product pages there and submit the changes you confirm. No other site is covered |
 
 ## Third parties
