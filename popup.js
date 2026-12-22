@@ -3554,6 +3554,7 @@ async function runBulkUpdate(args) {
           }
           ok++;
           window.__cmUpdateProgress = { phase: 'dry-run-fast', done: i + 1, total, ok, err, sent };
+          if (delay) await new Promise(r => setTimeout(r, delay));
           continue;
         }
         const form = await openModalAndGetForm(targetId);
@@ -3563,6 +3564,7 @@ async function runBulkUpdate(args) {
         await closeModal();
         ok++;
         window.__cmUpdateProgress = { phase: 'dry-run', done: i + 1, total, ok, err, sent };
+        if (delay) await new Promise(r => setTimeout(r, delay));
         continue;
       }
 

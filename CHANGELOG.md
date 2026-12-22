@@ -69,6 +69,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   how many listings get a new price, how many only a new comment, how many are deleted.
   Before, it counted deletions as price changes. Without deletions it reads as before.
 - The article number of a re-matched row is escaped in the preview, like every other value there.
+- **The dry run** pauses between rows like the real run, with and without Fast Mode. Before,
+  the delay you had set applied only to the real run.
 
 ### Added
 
