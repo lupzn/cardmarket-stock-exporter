@@ -67,9 +67,14 @@
   close.type = 'button';
   close.textContent = '×';
   close.setAttribute('data-i18n-title', 'tease_line_hide');
-  close.setAttribute('aria-label', 'Ausblenden');
   line.append(text, close);
   support.before(line);
+
+  function localize() {
+    close.setAttribute('aria-label', window.i18n.getMsg('tease_line_hide'));
+  }
+  localize();
+  document.addEventListener('i18n-applied', localize);
 
   close.addEventListener('click', async () => {
     line.classList.remove('show');
@@ -79,7 +84,6 @@
   async function afterExport() {
     const got = await chrome.storage.local.get(SNOOZE_KEY);
     if (Number(got[SNOOZE_KEY]) > Date.now()) return;
-    if (window.i18n) close.setAttribute('aria-label', window.i18n.getMsg('tease_line_hide'));
     line.classList.add('show');
   }
 

@@ -65,6 +65,7 @@ function applyI18n(root = document) {
     if (!key) return;
     el.placeholder = getMsg(key);
   });
+  document.dispatchEvent(new Event('i18n-applied'));
 }
 
 window.i18n = { loadLocale, setLocale, getMsg, applyI18n, currentLocale };
