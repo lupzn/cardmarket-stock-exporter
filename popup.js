@@ -2755,7 +2755,7 @@ btnAnalyze.addEventListener('click', async () => {
     const cls = ok ? (u.newPrice > u.oldPrice ? 'diffUp' : 'diffDown') : 'diffSame';
     const old = u.oldPrice != null ? fmtPrice(u.oldPrice) : '?';
     const delta = u.oldPrice != null ? (u.newPrice - u.oldPrice).toFixed(2).replace('.', ',') : '?';
-    const rebindBadge = u.rebindTo ? ` <span style="color:var(--warn);font-size:0.85em">${tl('neu zugeordnet', 're-matched')} ↻${u.rebindTo}</span>` : '';
+    const rebindBadge = u.rebindTo ? ` <span style="color:var(--warn);font-size:0.85em">${tl('neu zugeordnet', 're-matched')} ↻${escHtml(u.rebindTo)}</span>` : '';
     html += `<tr><td>${escHtml(u.name.slice(0, 40))}${rebindBadge}</td><td>${old}</td><td class="${cls}">${fmtPrice(u.newPrice)}</td><td class="${cls}">${delta} [${escHtml(u.status)}]</td></tr>`;
     if (u.applyComments) {
       const oldC = truncMid(u.oldComments || '(leer)', 36);

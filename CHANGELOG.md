@@ -68,6 +68,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 - **The last question before a Bulk Update** names deletions in a sentence of their own:
   how many listings get a new price, how many only a new comment, how many are deleted.
   Before, it counted deletions as price changes. Without deletions it reads as before.
+- The article number of a re-matched row is escaped in the preview, like every other value there.
 
 ### Added
 
