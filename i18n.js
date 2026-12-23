@@ -11,7 +11,7 @@ async function loadLocale() {
       _currentLocale = uiLocale;
     } else {
       _overrideMsgs = null;
-      _currentLocale = chrome.i18n.getUILanguage().slice(0, 2);
+      _currentLocale = chrome.i18n.getUILanguage().slice(0, 2) === 'de' ? 'de' : 'en';
     }
   } catch (e) {
     console.warn('[i18n] loadLocale failed:', e);

@@ -74,6 +74,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 - **Want-list edits and deletes** are sent only if the address in Cardmarket's form is a path on
   the same site. Otherwise the entry counts as failed and nothing is sent.
 - The line after an export says "1 minute" instead of "1 minutes".
+- **Browsers in other languages get English.** With the language on "auto", a French, Italian or
+  Spanish browser showed the German interface. Now only German browsers get German.
 
 ### Added
 
