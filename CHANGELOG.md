@@ -6,6 +6,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Numeric image folders were exported as collector numbers in stock CSVs.** Keep numeric expansion IDs in `ExpansionCode` and fill `CollectorNumber` from the optional product-page lookup when available. That lookup also fills missing numbers for set codes containing digits and preserves combined codes such as `OP01-001`.
+
+---
+
 ## [2.4.4] - 2026-10-25
 
 ### Fixed

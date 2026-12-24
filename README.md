@@ -82,7 +82,7 @@ Tested on collections with **19,000+ cards**. Works reliably.
 | `idProduct` *(v2.1)* | Cardmarket internal product ID — used for auto-rebind on bulk-update |
 | `Name` | Card name including set code |
 | `ExpansionCode` | Combined set + collector code (e.g. `sv2a 063`) — kept for backwards compat |
-| `SetCode` *(v2.1, fixed in v2.4)* | Set code only (e.g. `sv2a`, `SUM`). Read from the product image URL, so it works for every game, not just the ones that print it in the card name |
+| `SetCode` *(v2.1, fixed in v2.4)* | Set code only (e.g. `sv2a`, `SUM`). Read from the product image URL when it carries a set code. A numeric expansion ID stays in `ExpansionCode` and leaves `SetCode` empty |
 | `CollectorNumber` *(v2.1, fixed in v2.4)* | Collector number only (e.g. `063`, or `001/250`). Outside Pokémon the stock listing does not carry it; tick **"Load price trend + collector number"** to fill it from the product page |
 | `Expansion` | Full expansion name (e.g. `Pokémon Card 151`) |
 | `Rarity` | Card rarity (Common, Uncommon, Rare, ...) |

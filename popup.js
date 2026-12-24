@@ -538,6 +538,32 @@ async function saveTrendCache(cache) {
   }
 }
 
+function stockImageCode(imageUrl) {
+  return imageUrl?.match(/^https?:\/\/product-images\.s3\.cardmarket\.com\/\d+\/([^/]{1,12})\//i)?.[1];
+}
+
+function stockPrintingCodes(row) {
+  const expansionCode = row.expansionCode || '';
+  const imageCode = stockImageCode(row.imageUrl);
+  const lastSpace = expansionCode.lastIndexOf(' ');
+  const tail = expansionCode.slice(lastSpace + 1).trim();
+  let setCode = expansionCode;
+  let collectorNumber = '';
+
+  if (lastSpace > 0 && /\d/.test(tail)) {
+    setCode = expansionCode.slice(0, lastSpace).trim();
+    collectorNumber = tail;
+  } else if (lastSpace < 0 && /^\d+(?:\/\d+)?[a-z]?$/i.test(expansionCode)
+    && expansionCode.toLowerCase() !== imageCode?.toLowerCase()) {
+    setCode = '';
+    collectorNumber = expansionCode;
+  }
+
+  // Keep the numeric image folder in the legacy ExpansionCode column only.
+  if (setCode === imageCode && /^\d+$/.test(setCode)) setCode = '';
+  return { setCode, collectorNumber };
+}
+
 async function attachTrends(tab, rows, delay) {
   const variantOf = (r) => (r.reverse ? 'isReverseHolo=Y' : (r.foil ? 'isFoil=Y' : ''));
   const cleanUrl = (u) => String(u || '').split('?')[0].split('#')[0];
@@ -639,7 +665,10 @@ async function attachTrends(tab, rows, delay) {
     r.trend = g;
     if (!g.num) continue;
     const ec = String(r.expansionCode || '');
-    if (/\d/.test(ec.slice(ec.lastIndexOf(' ') + 1))) continue;
+    const tail = ec.slice(ec.lastIndexOf(' ') + 1);
+    const imageCode = stockImageCode(r.imageUrl);
+    // A code such as OP01-001 can already include the collector number.
+    if (/\d/.test(tail) && ec.toLowerCase() !== imageCode?.toLowerCase()) continue;
     r.expansionCode = ec ? ec + ' ' + g.num : g.num;
     numsFilled++;
   }
@@ -669,27 +698,7 @@ function buildCsv(rows, meta = {}) {
     const amt = parseInt(amtStr, 10) || 0;
     const total = (priceNum * amt).toFixed(2).replace('.', ',');
 
-    let setCode = '';
-    let collectorNumber = '';
-    const ec = r.expansionCode || '';
-    if (ec) {
-      const lastSpace = ec.lastIndexOf(' ');
-      if (lastSpace > 0) {
-        const tail = ec.slice(lastSpace + 1).trim();
-        if (/\d/.test(tail)) {
-          setCode = ec.slice(0, lastSpace).trim();
-          collectorNumber = tail;
-        } else {
-          setCode = ec;
-        }
-      } else {
-        if (/^\d+(\/\d+)?[a-z]?$/i.test(ec)) {
-          collectorNumber = ec;
-        } else {
-          setCode = ec;
-        }
-      }
-    }
+    const { setCode, collectorNumber } = stockPrintingCodes(r);
 
     lines.push([
       escId(r.articleId),
