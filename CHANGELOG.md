@@ -6,6 +6,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ---
 
+## [2.5.1] - unreleased
+
+### Fixed
+
+- **Set numbers and codes ended up in `CollectorNumber`.** For some sets the image address on
+  Cardmarket has a number such as `42000` in place of a set code, and the export wrote it as the
+  collector number. The same happened to set codes such as `40K`. The number now stays in
+  `ExpansionCode` only, and `40K` is written to `SetCode`.
+- **"Load price trend + collector number" skipped those cards**, and all sets whose code contains
+  a digit. It now fills in their collector number. Complete codes such as `OP01-001` stay as they are.
+
+Reported by [garroveta](https://github.com/garroveta), who also sent a fix
+([#10](https://github.com/lupzn/cardmarket-stock-exporter/pull/10)).
+
+---
+
 ## [2.5.0] - 2026-12-25
 
 ### Fixed

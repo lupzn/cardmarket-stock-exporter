@@ -611,6 +611,29 @@ async function saveTrendCache(cache) {
   }
 }
 
+function imageFolder(row) {
+  const m = String(row.imageUrl || '').match(/cardmarket\.com\/\d+\/([^/]+)\//i);
+  return m ? m[1] : '';
+}
+
+function splitCode(row) {
+  const code = row.expansionCode || '';
+  const folder = imageFolder(row);
+  const space = code.lastIndexOf(' ');
+  const tail = code.slice(space + 1).trim();
+  let setCode = code;
+  let collectorNumber = '';
+  if (space > 0 && /\d/.test(tail)) {
+    setCode = code.slice(0, space).trim();
+    collectorNumber = tail;
+  } else if (space <= 0 && code !== folder && /^\d+(\/\d+)?[a-z]?$/i.test(code)) {
+    setCode = '';
+    collectorNumber = code;
+  }
+  if (setCode === folder && /^\d+$/.test(setCode)) setCode = '';
+  return { setCode, collectorNumber };
+}
+
 async function attachTrends(tab, rows, delay) {
   const variantOf = (r) => (r.reverse ? 'isReverseHolo=Y' : (r.foil ? 'isFoil=Y' : ''));
   const cleanUrl = (u) => String(u || '').split('?')[0].split('#')[0];
@@ -712,7 +735,7 @@ async function attachTrends(tab, rows, delay) {
     r.trend = g;
     if (!g.num) continue;
     const ec = String(r.expansionCode || '');
-    if (/\d/.test(ec.slice(ec.lastIndexOf(' ') + 1))) continue;
+    if (/\d/.test(ec.slice(ec.lastIndexOf(' ') + 1)) && ec !== imageFolder(r)) continue;
     r.expansionCode = ec ? ec + ' ' + g.num : g.num;
     numsFilled++;
   }
@@ -742,27 +765,7 @@ function buildCsv(rows, meta = {}) {
     const amt = parseInt(amtStr, 10) || 0;
     const total = (priceNum * amt).toFixed(2).replace('.', ',');
 
-    let setCode = '';
-    let collectorNumber = '';
-    const ec = r.expansionCode || '';
-    if (ec) {
-      const lastSpace = ec.lastIndexOf(' ');
-      if (lastSpace > 0) {
-        const tail = ec.slice(lastSpace + 1).trim();
-        if (/\d/.test(tail)) {
-          setCode = ec.slice(0, lastSpace).trim();
-          collectorNumber = tail;
-        } else {
-          setCode = ec;
-        }
-      } else {
-        if (/^\d+(\/\d+)?[a-z]?$/i.test(ec)) {
-          collectorNumber = ec;
-        } else {
-          setCode = ec;
-        }
-      }
-    }
+    const { setCode, collectorNumber } = splitCode(r);
 
     lines.push([
       escId(r.articleId),
