@@ -605,9 +605,6 @@
   "tease_panel_1": {
     "message": "The pick list pulls your paid Cardmarket orders and sorts the cards by set, name or description, ready to tick off or print. With Pick by Phone you pair your phone by QR code and tick off there."
   },
-  "tease_panel_more": {
-    "message": "You also see the value history of your stock and sales statistics with a yearly export."
-  },
   "tease_panel_2": {
     "message": "All of this is in Stock Exporter Pro, a separate extension of mine. Free for 7 days, then €4.99 a month."
   },
@@ -637,5 +634,23 @@
   },
   "review_never": {
     "message": "Don't ask again"
+  },
+  "tease_btn_value": {
+    "message": "Value history"
+  },
+  "tease_text_value": {
+    "message": "The value history shows how the value of your singles develops at your own prices, and which sets moved the most."
+  },
+  "tease_btn_sales": {
+    "message": "Sales statistics"
+  },
+  "tease_text_sales": {
+    "message": "The sales statistics add up sales, refunds, fees and payouts per month and year. You can save a whole year as CSV."
+  },
+  "tease_btn_price": {
+    "message": "Price suggestions"
+  },
+  "tease_text_price": {
+    "message": "Pro works out price suggestions for your offers from your export and Cardmarket's price list. Nothing is written before a preview and your confirmation."
   }
 }

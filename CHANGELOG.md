@@ -79,9 +79,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ### Added
 
-- **A pointer to Stock Exporter Pro**, a separate paid extension. The popup has a
-  "Pick List PRO" button. Clicking it opens a box that names the pick list, Pick by Phone,
-  the value history and the sales statistics, with the price and a link to
+- **A pointer to Stock Exporter Pro**, a separate paid extension. The popup has
+  four buttons marked PRO: pick list, value history, sales statistics and price suggestions.
+  Each opens a box that says what the feature does, with the price and a link to
   lupzn.de/stock-exporter-pro. After an export, one line about Pro appears above the
   support box; its × hides it for good, and the box has an × too. The pointer sends
   nothing, loads nothing until you click the link, and needs no new permission.
@@ -95,6 +95,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 - The name in the Chrome Web Store now says what the tool does. In Firefox it stays as it was.
 - The "Rate" button leads Firefox users to Firefox Add-ons, no longer to the Chrome Web Store.
+- The "Export selected sets" button is grey and readable while no set is selected.
 - The support box no longer says "no ads", since the pointer to Pro is one.
 - CSV files above 50 MB are refused before they are read, for Bulk Update and want lists.
   An export of 20,000 listings is less than a fifth of that.

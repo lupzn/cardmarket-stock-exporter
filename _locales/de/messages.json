@@ -605,9 +605,6 @@
   "tease_panel_1": {
     "message": "Die Pick List holt deine bezahlten Cardmarket-Bestellungen und sortiert die Karten nach Set, Name oder Beschreibung, zum Abhaken oder Ausdrucken. Mit Pick by Phone koppelst du dein Handy per QR-Code und hakst dort ab."
   },
-  "tease_panel_more": {
-    "message": "Außerdem siehst du den Wertverlauf deines Bestands und eine Verkaufsstatistik mit Jahresexport."
-  },
   "tease_panel_2": {
     "message": "Das alles steckt in Stock Exporter Pro, einer eigenen Erweiterung von mir. 7 Tage kostenlos, danach 4,99 € im Monat."
   },
@@ -637,5 +634,23 @@
   },
   "review_never": {
     "message": "Nicht mehr fragen"
+  },
+  "tease_btn_value": {
+    "message": "Wertverlauf"
+  },
+  "tease_text_value": {
+    "message": "Der Wertverlauf zeigt, wie sich der Wert deiner Einzelkarten zu deinen eigenen Preisen entwickelt, und welche Sets sich am stärksten bewegt haben."
+  },
+  "tease_btn_sales": {
+    "message": "Verkaufsstatistik"
+  },
+  "tease_text_sales": {
+    "message": "Die Verkaufsstatistik rechnet Verkäufe, Erstattungen, Gebühren und Auszahlungen je Monat und Jahr zusammen. Ein ganzes Jahr speicherst du als CSV."
+  },
+  "tease_btn_price": {
+    "message": "Preisvorschläge"
+  },
+  "tease_text_price": {
+    "message": "Pro rechnet aus deinem Export und Cardmarkets Preisliste Preisvorschläge für deine Angebote. Geschrieben wird erst nach Vorschau und deiner Bestätigung."
   }
 }

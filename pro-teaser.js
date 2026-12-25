@@ -6,6 +6,9 @@
 
   const css = document.createElement('style');
   css.textContent = `
+.pro-tease-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.pro-tease-btn { flex:1 1 auto; justify-content:center; white-space:nowrap; padding:6px 7px; }
+.pro-tease-btn.on { border-color:var(--accent); color:var(--fg); }
 .pro-tease-btn .pro-tag { font-size:9px; font-weight:800; letter-spacing:.05em; color:#141821; background:#ffc439; border-radius:3px; padding:1px 4px; margin-left:5px; }
 .pro-tease-panel { display:none; position:relative; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 40px 10px 12px; margin:0 0 12px; font-size:11px; color:var(--fg-dim); line-height:1.5; }
 .pro-tease-panel.show { display:block; }
@@ -43,34 +46,54 @@
     return b;
   }
 
-  const detach = document.getElementById('detach');
   const topbar = document.querySelector('.topbar');
   const support = document.querySelector('.support');
-  if (!detach || !topbar || !support) return;
+  if (!topbar || !support) return;
 
-  const btn = node('button', 'btn-icon pro-tease-btn');
-  btn.type = 'button';
-  btn.setAttribute('aria-expanded', 'false');
-  btn.append(node('span', '', 'tease_btn'));
-  const tag = node('span', 'pro-tag');
-  tag.textContent = 'PRO';
-  btn.append(tag);
-  detach.before(btn);
+  const FEATURES = [
+    ['tease_btn', 'tease_panel_1'],
+    ['tease_btn_value', 'tease_text_value'],
+    ['tease_btn_sales', 'tease_text_sales'],
+    ['tease_btn_price', 'tease_text_price'],
+  ];
 
   const panel = node('div', 'pro-tease-panel');
   panel.id = 'proTeasePanel';
-  btn.setAttribute('aria-controls', panel.id);
-  panel.append(node('p', '', 'tease_panel_1'), node('p', '', 'tease_panel_more'), node('p', '', 'tease_panel_2'), infoLink('tease_more'));
+  const texts = FEATURES.map(([, key]) => node('p', '', key));
+  panel.append(...texts, node('p', '', 'tease_panel_2'), infoLink('tease_more'));
   const panelClose = closeButton('tease_panel_close');
   panel.append(panelClose);
-  topbar.after(panel);
 
-  function showPanel(open) {
-    panel.classList.toggle('show', open);
-    btn.setAttribute('aria-expanded', String(open));
+  let open = -1;
+  const buttons = FEATURES.map(([key], i) => {
+    const b = node('button', 'btn-icon pro-tease-btn');
+    b.type = 'button';
+    b.setAttribute('aria-controls', panel.id);
+    const tag = node('span', 'pro-tag');
+    tag.textContent = 'PRO';
+    b.append(node('span', '', key), tag);
+    b.addEventListener('click', () => showPanel(open === i ? -1 : i));
+    return b;
+  });
+  const row = node('div', 'pro-tease-row');
+  row.append(...buttons);
+  topbar.after(row, panel);
+
+  function showPanel(i) {
+    open = i;
+    panel.classList.toggle('show', i >= 0);
+    texts.forEach((p, k) => { p.hidden = k !== i; });
+    buttons.forEach((b, k) => {
+      b.setAttribute('aria-expanded', String(k === i));
+      b.classList.toggle('on', k === i);
+    });
   }
-  btn.addEventListener('click', () => showPanel(!panel.classList.contains('show')));
-  panelClose.addEventListener('click', () => { showPanel(false); btn.focus(); });
+  showPanel(-1);
+  panelClose.addEventListener('click', () => {
+    const from = buttons[open];
+    showPanel(-1);
+    if (from) from.focus();
+  });
 
   const line = node('div', 'pro-tease-line');
   line.setAttribute('role', 'note');
