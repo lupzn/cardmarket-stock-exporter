@@ -1,9 +1,9 @@
 {
   "extName": {
-    "message": "Cardmarket Stock Exporter"
+    "message": "Cardmarket Stock Exporter: Bestand als CSV & Preise ändern"
   },
   "extDescription": {
-    "message": "Cardmarket: Stock & Wantlists als CSV. Bulk-Update Preise/Comments via CSV. Fast Mode (~10x), alle Spiele, 17 Sprachen. by LUPZN"
+    "message": "Cardmarket-Bestand und Wantlists als CSV exportieren, Preise in Excel ändern, zurückspielen. Gratis für Pokémon, Magic, alle TCGs."
   },
   "extTitle": {
     "message": "Cardmarket Stock Exporter by LUPZN"
@@ -625,5 +625,17 @@
   },
   "tease_panel_close": {
     "message": "Schließen"
+  },
+  "review_text_chrome": {
+    "message": "Hat alles geklappt? Eine Bewertung im Chrome Web Store hilft anderen Verkäufern, das Tool zu finden."
+  },
+  "review_text_firefox": {
+    "message": "Hat alles geklappt? Eine Bewertung bei Firefox Add-ons hilft anderen Verkäufern, das Tool zu finden."
+  },
+  "review_link": {
+    "message": "Bewerten"
+  },
+  "review_never": {
+    "message": "Nicht mehr fragen"
   }
 }

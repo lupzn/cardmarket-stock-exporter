@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "Cardmarket Stock Exporter: exporta a CSV y cambia precios en bloque"
+  },
+  "extDescription": {
+    "message": "Exporta stock y wants de Cardmarket a CSV, cambia precios en Excel y súbelos de nuevo. Gratis para Pokémon, Magic y todo TCG."
+  }
+}

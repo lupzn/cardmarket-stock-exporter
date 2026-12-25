@@ -101,5 +101,7 @@
     line.classList.add('show');
   }
 
-  window.ProTeaser = { afterExport };
+  function hideLine() { line.classList.remove('show'); }
+
+  window.ProTeaser = { afterExport, hideLine };
 })();

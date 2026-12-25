@@ -509,7 +509,8 @@ async function runExport(maxPages, opts = {}) {
     log(t('log_total_value', [totalValue.toFixed(2).replace('.', ',')]), 'ok');
     if (totalStock > 0) {
       showSupportResult(totalStock, totalValue, Math.max(1, Math.round((Date.now() - exportStartedAt) / 60000)));
-      if (window.ProTeaser) window.ProTeaser.afterExport();
+      const askReview = window.ReviewHint ? await window.ReviewHint.afterExport(!exportGaps(result).length) : false;
+      if (window.ProTeaser) askReview ? window.ProTeaser.hideLine() : window.ProTeaser.afterExport();
     }
 
     if (result.rows.length === 0) {

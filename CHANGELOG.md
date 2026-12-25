@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ---
 
-## [2.4.5] - 2026-12-22
+## [2.5.0] - 2026-12-25
 
 ### Fixed
 
@@ -85,9 +85,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   lupzn.de/stock-exporter-pro. After an export, one line about Pro appears above the
   support box; its × hides it for good, and the box has an × too. The pointer sends
   nothing, loads nothing until you click the link, and needs no new permission.
+- **A question about a review**, once, after your third complete export, with a link to the
+  store. It sends nothing. The popup counts complete exports up to three for this, on your
+  computer only.
+- **Store name and short description in French, Italian and Spanish.** The interface stays in
+  German and English.
 
 ### Changed
 
+- The name in the Chrome Web Store now says what the tool does. In Firefox it stays as it was.
+- The "Rate" button leads Firefox users to Firefox Add-ons, no longer to the Chrome Web Store.
 - The support box no longer says "no ads", since the pointer to Pro is one.
 - CSV files above 50 MB are refused before they are read, for Bulk Update and want lists.
   An export of 20,000 listings is less than a fifth of that.
