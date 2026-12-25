@@ -95,6 +95,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 - The name in the Chrome Web Store now says what the tool does. In Firefox it stays as it was.
 - The "Rate" button leads Firefox users to Firefox Add-ons, no longer to the Chrome Web Store.
+- Switching the language now also translates messages, notices and buttons that are already on
+  screen. Several boxes of the bulk update preview were always German and are now translated.
 - The "Export selected sets" button is grey and readable while no set is selected.
 - The support box no longer says "no ads", since the pointer to Pro is one.
 - CSV files above 50 MB are refused before they are read, for Bulk Update and want lists.

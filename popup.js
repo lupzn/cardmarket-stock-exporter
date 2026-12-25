@@ -16,11 +16,11 @@ function showSupportResult(cards, valueEur, minutes) {
   const head = document.getElementById('supportHead');
   const sub = document.getElementById('supportSub');
   if (!head || !sub) return;
-  const isEn = ((window.i18n && window.i18n.currentLocale && window.i18n.currentLocale()) || 'de') === 'en';
-  const nf = new Intl.NumberFormat(isEn ? 'en-US' : 'de-DE');
+  const nfDe = new Intl.NumberFormat('de-DE');
+  const nfEn = new Intl.NumberFormat('en-US');
   head.textContent = tl(
-    `Gerade exportiert: ${nf.format(cards)} Karten, ${nf.format(Math.round(valueEur))} € Warenwert.`,
-    `Just exported: ${nf.format(cards)} cards worth €${nf.format(Math.round(valueEur))}.`
+    `Gerade exportiert: ${nfDe.format(cards)} Karten, ${nfDe.format(Math.round(valueEur))} € Warenwert.`,
+    `Just exported: ${nfEn.format(cards)} cards worth €${nfEn.format(Math.round(valueEur))}.`
   );
   sub.textContent = tl(
     `Das lief ${minutes} ${minutes === 1 ? 'Minute' : 'Minuten'} ohne dein Zutun. Das Tool ist kostenlos und wird von einer Person nebenbei gepflegt — beides hier hilft dabei:`,
@@ -42,12 +42,25 @@ const setExportAll = document.getElementById('setExportAll');
 const setExportNone = document.getElementById('setExportNone');
 const btnExportSets = document.getElementById('btnExportSets');
 
-const t = (key, vars) => (window.i18n ? window.i18n.getMsg(key, vars || []) : key);
+const t = (key, vars) => {
+  if (!window.i18n) return key;
+  if (window.i18n.noteKey) window.i18n.noteKey(key, vars || []);
+  return window.i18n.getMsg(key, vars || []);
+};
 
 const tl = (de, en) => {
   const loc = (window.i18n && window.i18n.currentLocale && window.i18n.currentLocale()) || 'de';
+  if (window.i18n && window.i18n.notePair) window.i18n.notePair(de, en);
   return loc === 'en' ? en : de;
 };
+
+document.addEventListener('i18n-applied', () => {
+  updateLangSummary();
+  if (!window.i18n.translateWritten) return;
+  window.i18n.translateWritten(['status', 'exportNotice', 'progress', 'setExportList', 'btnExportSets', 'btnLoadSets', 'updateLog', 'updatePreview',
+    'updateProgress', 'setFilterContainer', 'btnUpdate', 'wantsLog', 'wantsProgress', 'btnWantsDelete'].map(id => document.getElementById(id)))
+    .catch(e => console.warn('[i18n] translateWritten failed:', e));
+});
 
 (async () => {
   if (!window.i18n) return;
@@ -275,7 +288,6 @@ function renderSetPicker(allSets) {
 async function loadStockSets() {
   if (!btnLoadSets) return;
   btnLoadSets.disabled = true;
-  const orig = btnLoadSets.textContent;
   btnLoadSets.textContent = t('btn_load_sets_running');
   try {
     const tab = await getTargetTab();
@@ -300,7 +312,7 @@ async function loadStockSets() {
     console.error(e);
   } finally {
     btnLoadSets.disabled = false;
-    btnLoadSets.textContent = orig;
+    btnLoadSets.textContent = t('btn_load_sets');
   }
 }
 
@@ -1169,7 +1181,7 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
     const sortLabel = sortOverride || (useSortBy ? 'name_asc' : 'default');
 
     while (true) {
-      if (window.__cmExportStop) { writeProgress({ status: 'aborted', lastErr: 'Abgebrochen' }); throw new Error('Abgebrochen'); }
+      if (window.__cmExportStop) { writeProgress({ status: 'aborted', lastErr: en ? 'Aborted' : 'Abgebrochen' }); throw new Error('Abgebrochen'); }
       if (maxPages && page > maxPages) break;
       writeProgress({
         status: 'running',
@@ -1236,7 +1248,7 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
         const broadScope = !filter.idLanguage && !filter.idRarity
           && !Object.keys(filter).some(k => /^is[A-Z]/.test(k) && filter[k] != null);
         if (page === 1 && broadScope) {
-          if (window.__cmExportStop) { writeProgress({ status: 'aborted', lastErr: 'Abgebrochen' }); throw new Error('Abgebrochen'); }
+          if (window.__cmExportStop) { writeProgress({ status: 'aborted', lastErr: en ? 'Aborted' : 'Abgebrochen' }); throw new Error('Abgebrochen'); }
           await sleep(3000);
           const { res: p1res } = await fetchPage(1, filter, sortOverride);
           if (p1res.ok) {
@@ -1458,7 +1470,7 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
       } catch (e) { if (!isLastAttempt) await sleep(2000); }
     }
     rarityFailures++;
-    writeProgress({ lastErr: 'Rarity-Liste nicht ladbar — Kaskade teilt nur ueber Varianten' });
+    writeProgress({ lastErr: en ? 'Rarity list not available, splitting by variant only' : 'Rarity-Liste nicht ladbar — Kaskade teilt nur ueber Varianten' });
     console.warn('[CM] Rarity-Liste konnte nicht geladen werden; Kaskade nutzt den Varianten-Fallback.');
     return [];
   };
@@ -1683,7 +1695,7 @@ async function injectedScrapeAll({ maxPages, delay, basePath, useSortBy, perExpa
       }
       for (const sf of shortfalls) {
         if (window.__cmExportStop) break;
-        writeProgress({ status: 'completeness recovery', lastErr: `${sf.name}: ${expObserved[sf.id] || 0}/${expExpected[sf.id].labelCount} — Nachladen` });
+        writeProgress({ status: 'completeness recovery', lastErr: `${sf.name}: ${expObserved[sf.id] || 0}/${expExpected[sf.id].labelCount} — ${en ? 'loading the rest' : 'Nachladen'}` });
         const beforeLen = rows.length;
         try {
           await scrapeWithCascade({ idExpansion: sf.id }, `${sf.name} ⟳`, null, null, sf.name, true);
@@ -2055,7 +2067,7 @@ btnAnalyze.addEventListener('click', async () => {
   }
 
   if (meta.exported || meta.tool) {
-    ulog(`ℹ Export-Info: ${[
+    ulog(`ℹ Export info: ${[
       meta.exported ? new Date(meta.exported).toLocaleString('de-DE') : null,
       meta.lang ? `${meta.lang}/${meta.game || '?'}` : null,
       meta.tool || null,
@@ -2085,7 +2097,7 @@ btnAnalyze.addEventListener('click', async () => {
     if (langMismatch || gameMismatch) {
       const msg = tl(`⚠ Tab-Mismatch: CSV exportiert aus ${meta.lang || '?'}/${meta.game || '?'}, aktive Tab ist ${tabLang}/${tabGame}. Bulk-Update wird wahrscheinlich für alle IDs fehlschlagen. Auf passenden Tab wechseln und nochmal "CSV analysieren" klicken.`, `⚠ Tab mismatch: CSV was exported from ${meta.lang || '?'}/${meta.game || '?'}, but the active tab is ${tabLang}/${tabGame}. Bulk-update will likely fail for all IDs. Switch to the matching tab and click "Analyze CSV" again.`);
       ulog(msg, 'err');
-      if (!confirm(msg + '\n\nTrotzdem fortsetzen?')) return;
+      if (!confirm(msg + tl('\n\nTrotzdem fortsetzen?', '\n\nContinue anyway?'))) return;
     }
   }
 
@@ -2174,7 +2186,7 @@ btnAnalyze.addEventListener('click', async () => {
       const warnEl = document.createElement('div');
       warnEl.className = 'warn';
       warnEl.style.cssText = 'background:#7c2d12;color:#fed7aa;border:2px solid #ea580c';
-      warnEl.innerHTML = `⚠ <b>${silentCommentSkips} Comments-Edits werden gerade IGNORIERT</b> — "Comments mit-updaten"-Toggle ist aus. Toggle aktivieren + nochmal analysieren.`;
+      warnEl.innerHTML = `⚠ <b>${tl(`${silentCommentSkips} geänderte Kommentare werden gerade IGNORIERT`, `${silentCommentSkips} changed comments are being IGNORED`)}</b> — ${tl('"Comments mit-updaten" ist aus. Einschalten und noch einmal analysieren.', '"Update comments too" is off. Switch it on and analyze again.')}`;
       updatePreviewEl.appendChild(warnEl);
     }
     if (editedCount === 0) {
@@ -2238,7 +2250,7 @@ btnAnalyze.addEventListener('click', async () => {
       }, 0);
       return `<label style="display:flex;align-items:center;gap:6px;padding:3px 4px;margin:0;border-bottom:1px solid #1a1a1a;cursor:pointer">
         <input type="checkbox" id="${safeId}" data-set="${escHtmlPre(exp)}" checked style="width:14px;height:14px;flex-shrink:0">
-        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtmlPre(exp)}</span>
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${exp === '(unbekannt)' ? tl('(unbekannt)', '(unknown)') : escHtmlPre(exp)}</span>
         <span style="color:#6ee7b7;font-weight:600;min-width:60px;text-align:right;font-size:12px">${items.length}</span>
         <span style="color:var(--warn);font-weight:600;min-width:60px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums">${totalCards}</span>
       </label>`;
@@ -2286,7 +2298,7 @@ btnAnalyze.addEventListener('click', async () => {
     btnUpdate.style.display = 'none';
     if (unreadable.length > 0) updatePreviewEl.insertAdjacentHTML('beforeend', skippedRowsBox(unreadableTitle, unreadable));
     if (!updatePreviewEl.querySelector('.warn')) {
-      updatePreviewEl.innerHTML = `<div class="warn" style="background:#1e3a8a;color:#bfdbfe">ℹ Keine Edits in CSV erkannt. Bearbeite <code>Price_EUR</code> oder <code>Comments</code> und re-analysiere.</div>`;
+      updatePreviewEl.innerHTML = `<div class="warn" style="background:#1e3a8a;color:#bfdbfe">ℹ ${tl('Keine Änderungen in der CSV erkannt. Bearbeite Price_EUR oder Comments und analysiere noch einmal.', 'No changes found in the CSV. Edit Price_EUR or Comments and analyze again.')}</div>`;
     }
     return;
   }
@@ -2731,7 +2743,7 @@ btnAnalyze.addEventListener('click', async () => {
     for (const [exp, s] of flaggedExps.slice(0, 15)) {
       const total = s.ok + s.not_found + s.capped + s.delete + s.unchanged + s.other;
       const allNotFound = s.not_found === total;
-      const badge = allNotFound ? ' ⚠ ALLE rows not-found' : '';
+      const badge = allNotFound ? tl(' ⚠ ALLE Zeilen not-found', ' ⚠ ALL rows not-found') : '';
       ulog(`   • ${exp}: ${s.ok} ok, ${s.not_found} not-found, ${s.unchanged} unchanged, ${s.capped} capped${badge}`, 'err');
     }
     const extPatterns = flaggedExps.filter(([exp, s]) => {
@@ -2742,7 +2754,7 @@ btnAnalyze.addEventListener('click', async () => {
       ulog(tl(`🔍 Diagnostic: ${extPatterns.length} Erweiterungs-Set(s) komplett not-found. Sample articleIDs zur DevTools-Trace:`, `🔍 Diagnostic: ${extPatterns.length} expansion set(s) completely not-found. Sample articleIDs for DevTools trace:`), 'err');
       const sampleNotFound = notFoundFinal.filter(u => extPatterns.some(([exp, _]) => u._expansion === exp)).slice(0, 3);
       for (const u of sampleNotFound) {
-        ulog(`   articleId=${u.articleId} idProduct=${u.idProduct || '(leer)'} lang="${u.language}" cond="${u.condition}" exp="${u._expansion}"`, 'err');
+        ulog(`   articleId=${u.articleId} idProduct=${u.idProduct || tl('(leer)', '(empty)')} lang="${u.language}" cond="${u.condition}" exp="${u._expansion}"`, 'err');
       }
       ulog(tl(`   → Bitte einen dieser articleIds auf Cardmarket öffnen, edit-pencil klicken, in DevTools Network-Tab schauen welche URL die Modal-Form lädt. Schick die URL für v2.2.3-fix.`, `   → Please open one of these articleIds on Cardmarket, click the edit pencil, and check the DevTools Network tab for which URL loads the modal form. Send the URL for a v2.2.3 fix.`), 'err');
     }
@@ -2757,7 +2769,7 @@ btnAnalyze.addEventListener('click', async () => {
   const truncMid = (s, n = 30) => s.length <= n ? s : s.slice(0, n - 3) + '...';
 
   let html = '<div class="diffTable"><table>';
-  html += '<tr><td><b>Name</b></td><td><b>Alt</b></td><td><b>Neu</b></td><td><b>Δ / Status</b></td></tr>';
+  html += '<tr><td><b>Name</b></td><td><b>' + tl('Alt', 'Old') + '</b></td><td><b>' + tl('Neu', 'New') + '</b></td><td><b>Δ / Status</b></td></tr>';
   for (const u of preview.slice(0, 50)) {
     const ok = isOkStatus(u.status);
     const cls = ok ? (u.newPrice > u.oldPrice ? 'diffUp' : 'diffDown') : 'diffSame';
@@ -2766,16 +2778,16 @@ btnAnalyze.addEventListener('click', async () => {
     const rebindBadge = u.rebindTo ? ` <span style="color:var(--warn);font-size:0.85em">${tl('neu zugeordnet', 're-matched')} ↻${escHtml(u.rebindTo)}</span>` : '';
     html += `<tr><td>${escHtml(u.name.slice(0, 40))}${rebindBadge}</td><td>${old}</td><td class="${cls}">${fmtPrice(u.newPrice)}</td><td class="${cls}">${delta} [${escHtml(u.status)}]</td></tr>`;
     if (u.applyComments) {
-      const oldC = truncMid(u.oldComments || '(leer)', 36);
-      const newC = truncMid(u.newComments || '(leer)', 36);
+      const oldC = truncMid(u.oldComments || tl('(leer)', '(empty)'), 36);
+      const newC = truncMid(u.newComments || tl('(leer)', '(empty)'), 36);
       html += `<tr><td colspan="4" style="font-size:9px;color:#888;border-bottom:1px solid #222">↳ Comments: <span class="diffSame" title="${escHtml(u.oldComments)}">${escHtml(oldC)}</span> → <span class="diffUp" title="${escHtml(u.newComments)}">${escHtml(newC)}</span></td></tr>`;
     }
   }
-  if (preview.length > 50) html += `<tr><td colspan="4">... +${preview.length - 50} weitere</td></tr>`;
+  if (preview.length > 50) html += `<tr><td colspan="4">${tl(`... +${preview.length - 50} weitere`, `... +${preview.length - 50} more`)}</td></tr>`;
   html += '</table></div>';
 
   if (deleteUpdates.length > 0) {
-    html = `<div class="warn" style="background:#7f1d1d;color:#fecaca">🗑 ${deleteUpdates.length} Listings werden GELÖSCHT (delete=Y in CSV). NICHT rückgängig machbar!</div>` + html;
+    html = `<div class="warn" style="background:#7f1d1d;color:#fecaca">🗑 ${tl(`${deleteUpdates.length} Angebote werden GELÖSCHT (delete=Y in der CSV). Das lässt sich NICHT rückgängig machen!`, `${deleteUpdates.length} listings will be DELETED (delete=Y in the CSV). This can NOT be undone!`)}</div>` + html;
   }
   const rebound = okUpdates.filter(u => u.rebindTo);
   if (rebound.length > 0) {
@@ -2787,7 +2799,7 @@ btnAnalyze.addEventListener('click', async () => {
     html = `<div class="warn">⚠ ${tl(`${capped.length} Artikel übersteigen eine Preisgrenze (Änderung höchstens ${maxPct}%, Senkung höchstens ${maxDecreasePct}%) und werden übersprungen. Grenze erhöhen, falls gewollt.`, `${capped.length} articles exceed a price limit (change at most ${maxPct}%, decrease at most ${maxDecreasePct}%) and are skipped. Raise the limit if this is intended.`)}</div>` + html;
   }
   if (notFoundFinal.length > 0) {
-    html = `<div class="warn">⚠ ${notFoundFinal.length} ArticleIDs nicht gefunden auf Cardmarket (verkauft/gelöscht/idProduct fehlt)</div>` + html;
+    html = `<div class="warn">⚠ ${tl(`${notFoundFinal.length} ArticleIDs auf Cardmarket nicht gefunden (verkauft, gelöscht oder idProduct fehlt)`, `${notFoundFinal.length} ArticleIDs not found on Cardmarket (sold, deleted or idProduct missing)`)}</div>` + html;
   }
   if (notInFastMode.length > 0) {
     html = skippedRowsBox(tl(`${notInFastMode.length} Zeilen schreibt der Fast Mode nicht: Laut CSV sind sie Reverse Holo, das Cardmarket-Formular zeigt dafür aber kein Feld. Ohne Fast Mode werden sie geschrieben.`,
@@ -2823,7 +2835,7 @@ btnAnalyze.addEventListener('click', async () => {
     const reasonStr = reasons.length ? ` (${reasons.join(', ')})` : '';
     ulog(tl(`ℹ Keine Änderungen zu schreiben${reasonStr}. Bearbeite Price_EUR oder Comments in CSV und re-analysiere.`, `ℹ No changes to write${reasonStr}. Edit Price_EUR or Comments in the CSV and re-analyze.`), 'err');
     if (!updatePreviewEl.querySelector('.warn')) {
-      updatePreviewEl.innerHTML = `<div class="warn" style="background:#1e3a8a;color:#bfdbfe">ℹ Keine Änderungen zu schreiben${reasonStr}.<br><br>Bearbeite die <code>Price_EUR</code>- oder <code>Comments</code>-Spalte in deiner CSV (in Excel oder Texteditor), speichere, und klicke nochmal "CSV analysieren + Preview".</div>` + (updatePreviewEl.innerHTML || '');
+      updatePreviewEl.innerHTML = `<div class="warn" style="background:#1e3a8a;color:#bfdbfe">ℹ ${tl(`Keine Änderungen zu schreiben${reasonStr}.`, `No changes to write${reasonStr}.`)}<br><br>${tl('Bearbeite die Spalte Price_EUR oder Comments in deiner CSV (in Excel oder im Texteditor), speichere und klicke noch einmal auf "CSV analysieren + Preview".', 'Edit the Price_EUR or Comments column in your CSV (in Excel or a text editor), save it and click "Analyze CSV + Preview" again.')}</div>` + (updatePreviewEl.innerHTML || '');
     }
   }
  } catch (topErr) {
@@ -4248,7 +4260,7 @@ btnWantsAnalyze.addEventListener('click', async () => {
   wlog(tl(`CSV gelesen: ${rows.length} Zeilen, ${headers.length} Spalten`, `CSV read: ${rows.length} rows, ${headers.length} columns`));
 
   if (meta.exported || meta.tool) {
-    wlog(`ℹ Export-Info: ${[
+    wlog(`ℹ Export info: ${[
       meta.exported ? new Date(meta.exported).toLocaleString('de-DE') : null,
       meta.lang ? `${meta.lang}/${meta.game || '?'}` : null,
       meta.tool || null,
