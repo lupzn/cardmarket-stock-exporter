@@ -4,7 +4,7 @@ I sell cards on Cardmarket and wanted my stock in a spreadsheet. Cardmarket has 
 
 Get it for [Chrome](https://chromewebstore.google.com/detail/fdhioinnlcopijnekmkpfkopeplpgdkj) or [Firefox](https://addons.mozilla.org/firefox/addon/cardmarket-stock-exporter/) (desktop, version 140 or newer).
 
-Built with AI assistance, tested on my own stock.
+Claude wrote most of the code. I decide what goes in and test it on my own stock.
 
 ## What you can do with it
 
