@@ -1,63 +1,62 @@
 # Cardmarket Stock Exporter
 
-Browser extension that exports your own Cardmarket stock and want lists to CSV, and writes changed prices and comments back.
+I sell cards on Cardmarket and wanted my stock in a spreadsheet. Cardmarket has no export button, and if you don't sort your stock page it stops at about 300 entries. This browser extension goes through your stock set by set and saves everything as a CSV. You can also change prices and comments in that file and send them back.
 
-- [Install for Chrome](https://chromewebstore.google.com/detail/fdhioinnlcopijnekmkpfkopeplpgdkj)
-- [Install for Firefox](https://addons.mozilla.org/firefox/addon/cardmarket-stock-exporter/) (desktop, 140 or newer)
-
-I sell cards on Cardmarket and wanted my stock in a spreadsheet. Cardmarket has no export button, and an unsorted stock view stops at about 300 entries. The extension goes through your stock set by set instead.
+Get it for [Chrome](https://chromewebstore.google.com/detail/fdhioinnlcopijnekmkpfkopeplpgdkj) or [Firefox](https://addons.mozilla.org/firefox/addon/cardmarket-stock-exporter/) (desktop, version 140 or newer).
 
 Built with AI assistance, tested on my own stock.
 
-## What it does
+## What you can do with it
 
-- Exports your whole stock, or only the sets you tick. All 20 games and 17 card languages.
-- Adds the price trend, the 1/7/30-day averages and the collector number if you want them.
-- Updates prices and comments from the edited CSV, and deletes listings you mark with `delete=Y`.
-- Exports your want lists. You can edit or delete wants through the CSV too.
+- export your whole stock or just the sets you tick, for all 20 games and 17 card languages
+- add the price trend, the 1/7/30-day averages and the collector number to the file
+- update prices and comments from the edited CSV
+- delete listings by putting `Y` in the `delete` column
+- export your want lists, then edit or delete wants the same way
 
-It can't create new listings from a CSV, and it doesn't export orders.
+Creating new listings from a CSV doesn't work, and neither does exporting orders.
 
-## Export your stock
+## Exporting
 
-1. Log in to Cardmarket and open your stock page, for example `https://www.cardmarket.com/en/Pokemon/Stock/Offers/Singles`.
-2. Click the extension icon.
-3. Leave "Iterate per expansion" on, otherwise you get about 300 cards at most.
-4. Start the export and choose where to save the file.
+Log in to Cardmarket, open your stock page (for example `https://www.cardmarket.com/en/Pokemon/Stock/Offers/Singles`) and click the extension icon. Leave "Iterate per expansion" switched on, because without it you're back to the 300 cards. Then start the export and pick a place for the file.
 
-If the file name ends in `-TEILEXPORT.csv`, something is missing. The popup says what. Run the export again.
+Sometimes the file name ends in `-TEILEXPORT.csv`. That's German for partial export, so something is missing. The popup tells you what, and you should run it again.
 
-## Change prices
+## Changing prices
 
-1. Export your stock first and keep a copy of that file. There is no undo, but you can upload the old file to get the old prices back.
-2. Change `Price_EUR` in Excel or Google Sheets. Leave the `_Original…` columns alone.
-3. Upload the file in the "Bulk Update" tab and check the old and new prices in the preview.
-4. Dry run is on by default. Turn it off when the preview looks right.
+Export first and keep a copy of that file. There is no undo, but uploading the old file gets you the old prices back.
 
-Changes above +200% or below -50% are skipped. You can adjust both limits. If you switch on "Update comments", an empty comment cell deletes the comment on Cardmarket.
+1. Change `Price_EUR` in Excel or Google Sheets. Don't touch the `_Original…` columns.
+2. Upload the file in the "Bulk Update" tab.
+3. Check the old and new prices in the preview.
+4. Turn off the dry run if it all looks right, and start the update.
 
-Column list, Fast Mode, known limits and troubleshooting: [docs/details.md](docs/details.md)
+Anything above +200% or below -50% gets skipped, in case you mistyped a price. Both limits can be changed.
+
+Careful with "Update comments": when that's on, an empty comment cell deletes the comment on Cardmarket.
+
+The list of columns, Fast Mode, known limits and help with errors are in [docs/details.md](docs/details.md).
 
 ## Privacy and risk
 
-The extension runs in your browser, in the Cardmarket tab where you are logged in. It never sees your password, has no tracking and only talks to cardmarket.com. See [PRIVACY.md](PRIVACY.md).
+It runs in the Cardmarket tab where you're already logged in, so it never sees your password. There's no tracking, and it only talks to cardmarket.com ([PRIVACY.md](PRIVACY.md)).
 
-It waits between requests and pauses when Cardmarket asks it to slow down. Cardmarket has not approved this tool, so you use it at your own risk.
+Cardmarket hasn't approved this tool and you use it at your own risk. It does wait between requests, and it pauses when Cardmarket tells it to slow down.
 
-## Run it from source
+## Running it from source
 
-Download the ZIP from [Releases](https://github.com/LUPZN/cardmarket-stock-exporter/releases/latest) and extract it. Open `chrome://extensions`, turn on developer mode, click "Load unpacked" and pick the folder. It is plain JavaScript without a build step.
+It's plain JavaScript without a build step. Download the ZIP from [Releases](https://github.com/LUPZN/cardmarket-stock-exporter/releases/latest), extract it, open `chrome://extensions`, turn on developer mode and choose the folder with "Load unpacked".
 
-Found a bug? [Open an issue](https://github.com/LUPZN/cardmarket-stock-exporter/issues). Changes are listed in the [changelog](CHANGELOG.md).
+If something breaks, please [open an issue](https://github.com/LUPZN/cardmarket-stock-exporter/issues). What changed in each version is in the [changelog](CHANGELOG.md).
 
-## Pro version
+## Paid version
 
-There is also a paid extension, [Stock Exporter Pro](https://lupzn.de/en/stock-exporter-pro), with a pick list for orders, value history and sales statistics. This one stays free. Its popup has four buttons that link to Pro.
+I also make [Stock Exporter Pro](https://lupzn.de/en/stock-exporter-pro), which costs money and adds a pick list for orders, value history and sales statistics. The four PRO buttons in the popup link to it. This one stays free.
 
 ## License
 
-[GPL-3.0](LICENSE). Versions before 2.1 were MIT.
+[GPL-3.0](LICENSE), versions before 2.1 were MIT.
 
-Made by [LUPZN](https://www.cardmarket.com/en/Pokemon/Users/LUPZN). If it saves you time, you can [donate via PayPal](https://www.paypal.com/donate/?hosted_button_id=X8MG6CZK2PETS).
+Made by [LUPZN](https://www.cardmarket.com/en/Pokemon/Users/LUPZN). If it saves you some time, you can [send me something via PayPal](https://www.paypal.com/donate/?hosted_button_id=X8MG6CZK2PETS).
 
-Unofficial tool, not affiliated with Cardmarket / Sammelkartenmarkt GmbH.
+This is an unofficial tool and has nothing to do with Cardmarket / Sammelkartenmarkt GmbH.
